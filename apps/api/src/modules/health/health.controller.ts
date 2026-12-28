@@ -1,7 +1,8 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject, Res } from '@nestjs/common';
 import type { Schemas } from '@simpul/contracts';
 import type { Queue } from 'bullmq';
+import type { Response } from 'express';
 import { Database } from '../../common/database.js';
 import { MAINTENANCE_QUEUE } from '../../common/queues.js';
 
@@ -37,14 +38,13 @@ export class HealthController {
   }
 
   @Get('ready')
-  async ready(): Promise<Schemas['Readiness']> {
+  async ready(@Res({ passthrough: true }) res: Response): Promise<Schemas['Readiness']> {
     const [database, redis] = await Promise.all([
       probe(() => this.db.query('SELECT 1')),
       probe(() => this.queue.getJobCounts()),
     ]);
     const ok = database === 'up' && redis === 'up';
-    const body: Schemas['Readiness'] = { status: ok ? 'ok' : 'unavailable', database, redis };
-    if (!ok) throw new ServiceUnavailableException(body);
-    return body;
+    if (!ok) res.status(503);
+    return { status: ok ? 'ok' : 'unavailable', database, redis };
   }
 }

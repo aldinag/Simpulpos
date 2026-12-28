@@ -2,7 +2,7 @@
 
 > **Dokumen ini dibuat otomatis** dari skema PostgreSQL hasil `database/migrations/` oleh [`database/tools/gen_data_dictionary.py`](../../database/tools/gen_data_dictionary.py). Jangan edit manual: ubah migrasi (atau deskripsi di script), lalu jalankan ulang generator.
 
-Ringkasan: **55 tabel**, **2 view**, **10 fungsi**. Relasi tingkat tinggi: [erd.md](erd.md). Panduan menjalankan skema: [database/README.md](../../database/README.md).
+Ringkasan: **57 tabel**, **2 view**, **12 fungsi**. Relasi tingkat tinggi: [erd.md](erd.md). Panduan menjalankan skema: [database/README.md](../../database/README.md).
 
 ## Konvensi
 
@@ -22,7 +22,7 @@ Legenda kolom tabel: **Null** ✓ = boleh NULL. **→** = foreign key ke tabel.k
 
 ## Daftar Isi
 
-- **Organisasi & Akses** (8): [`tenants`](#tenants), [`outlets`](#outlets), [`locations`](#locations), [`users`](#users), [`roles`](#roles), [`user_roles`](#user_roles), [`devices`](#devices), [`audit_logs`](#audit_logs)
+- **Organisasi & Akses** (10): [`tenants`](#tenants), [`outlets`](#outlets), [`locations`](#locations), [`users`](#users), [`roles`](#roles), [`user_roles`](#user_roles), [`devices`](#devices), [`auth_sessions`](#auth_sessions), [`device_pairing_codes`](#device_pairing_codes), [`audit_logs`](#audit_logs)
 - **Katalog** (14): [`categories`](#categories), [`products`](#products), [`product_options`](#product_options), [`product_option_values`](#product_option_values), [`product_variants`](#product_variants), [`variant_option_values`](#variant_option_values), [`variant_outlet_prices`](#variant_outlet_prices), [`uom_conversions`](#uom_conversions), [`bundle_components`](#bundle_components), [`recipe_lines`](#recipe_lines), [`modifier_groups`](#modifier_groups), [`modifiers`](#modifiers), [`product_modifier_groups`](#product_modifier_groups), [`modifier_recipe_lines`](#modifier_recipe_lines)
 - **Inventaris** (7): [`stock_levels`](#stock_levels), [`stock_movements`](#stock_movements), [`stock_reservations`](#stock_reservations), [`stock_opnames`](#stock_opnames), [`stock_opname_lines`](#stock_opname_lines), [`stock_transfers`](#stock_transfers), [`stock_transfer_lines`](#stock_transfer_lines)
 - **Pembelian** (5): [`suppliers`](#suppliers), [`purchase_orders`](#purchase_orders), [`purchase_order_lines`](#purchase_order_lines), [`goods_receipts`](#goods_receipts), [`goods_receipt_lines`](#goods_receipt_lines)
@@ -142,8 +142,8 @@ Migrasi: `0001_foundation.sql` · RLS: ✅ · auto updated_at
 **Constraint & index**
 
 - PK: `PRIMARY KEY (id)`
-- UNIQUE: `UNIQUE (tenant_id, email)`
 - INDEX `idx_users_tenant`: `(tenant_id)`
+- INDEX `uq_users_email`: UNIQUE `(email)`
 
 ### roles
 
@@ -209,11 +209,67 @@ Migrasi: `0001_foundation.sql` · RLS: ✅ · auto updated_at
 | `status` | text |  | `'active'` | Nilai: `active`, `revoked` |
 | `created_at` | timestamptz |  | `now()` |  |
 | `updated_at` | timestamptz |  | `now()` |  |
+| `token_hash` | bytea | ✓ |  |  |
 
 **Constraint & index**
 
 - PK: `PRIMARY KEY (id)`
 - UNIQUE: `UNIQUE (outlet_id, receipt_prefix)`
+- INDEX `uq_devices_token_hash`: UNIQUE `(token_hash)`
+
+### auth_sessions
+
+Sesi login back office (dengan refresh token) dan kasir (terikat perangkat). Token hanya disimpan sebagai hash.
+
+Migrasi: `0009_auth.sql` · RLS: ✅
+
+| Kolom | Tipe | Null | Default | Keterangan |
+|---|---|---|---|---|
+| `id` | uuid |  | `gen_random_uuid()` |  |
+| `tenant_id` | uuid |  | `current_tenant_id()` | → `tenants.id` |
+| `user_id` | uuid |  |  | → `users.id` |
+| `device_id` | uuid | ✓ |  | → `devices.id`. NULL = sesi back office |
+| `refresh_hash` | bytea | ✓ |  | SHA-256 refresh token aktif; NULL untuk sesi kasir |
+| `previous_refresh_hash` | bytea | ✓ |  | token sebelum rotasi terakhir, untuk mendeteksi pemakaian ulang |
+| `rotated_at` | timestamptz | ✓ |  |  |
+| `expires_at` | timestamptz |  |  |  |
+| `revoked_at` | timestamptz | ✓ |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+**Constraint & index**
+
+- CHECK: `CHECK ((device_id IS NULL) = (refresh_hash IS NOT NULL))`
+- PK: `PRIMARY KEY (id)`
+- INDEX `idx_auth_sessions_device`: `(device_id) WHERE (revoked_at IS NULL)`
+- INDEX `idx_auth_sessions_previous`: `(previous_refresh_hash) WHERE (previous_refresh_hash IS NOT NULL)`
+- INDEX `idx_auth_sessions_user`: `(user_id) WHERE (revoked_at IS NULL)`
+- INDEX `uq_auth_sessions_refresh`: UNIQUE `(refresh_hash)`
+
+### device_pairing_codes
+
+Kode sekali pakai untuk menghubungkan tablet kasir ke outlet.
+
+Migrasi: `0009_auth.sql` · RLS: ✅
+
+| Kolom | Tipe | Null | Default | Keterangan |
+|---|---|---|---|---|
+| `id` | uuid |  | `gen_random_uuid()` |  |
+| `tenant_id` | uuid |  | `current_tenant_id()` | → `tenants.id` |
+| `outlet_id` | uuid |  |  | → `outlets.id` |
+| `code_hash` | bytea |  |  | SHA-256 kode pairing |
+| `device_name` | text |  |  |  |
+| `receipt_prefix` | text |  |  | disalin ke devices saat kode dipakai |
+| `created_by` | uuid |  |  | → `users.id` |
+| `expires_at` | timestamptz |  |  |  |
+| `used_at` | timestamptz | ✓ |  | kode hanya berlaku sekali |
+| `device_id` | uuid | ✓ |  | → `devices.id`. perangkat hasil pairing |
+| `created_at` | timestamptz |  | `now()` |  |
+
+**Constraint & index**
+
+- PK: `PRIMARY KEY (id)`
+- UNIQUE: `UNIQUE (code_hash)`
+- INDEX `idx_device_pairing_codes_outlet`: `(outlet_id)`
 
 ### audit_logs
 
@@ -1558,6 +1614,8 @@ Didefinisikan di `0001_foundation.sql`, `0003_inventory.sql`, dan `0007_stock_fu
 
 | Fungsi | Argumen | Mengembalikan | Keterangan |
 |---|---|---|---|
+| `auth_find_login` | `p_email citext` | `TABLE(tenant_id uuid, user_id uuid)` | Mencari tenant dan user dari email sebelum tenant diketahui. `SECURITY DEFINER`, hanya mengembalikan ID, hanya untuk `app_rw`. |
+| `auth_find_pairing_tenant` | `p_code_hash bytea` | `uuid` | Mencari tenant dari hash kode pairing. `SECURITY DEFINER`, hanya untuk `app_rw`. |
 | `consume_recipe` | `p_order_item_id uuid, p_location_id uuid, p_user_id uuid DEFAULT NULL::uuid` | `integer` | Memotong bahan baku untuk satu `order_item` menu, termasuk efek modifier. Mengembalikan jumlah bahan yang dipotong. |
 | `consume_reservation` | `p_reservation_id uuid, p_user_id uuid DEFAULT NULL::uuid` | `boolean` | Pesanan dikirim/diambil: reservasi → `consumed`, potong `reserved` & `on_hand`, catat ledger `sale`. Idempoten (false jika sudah diproses). |
 | `create_stock_movement_partition` | `p_month date` | `void` | Membuat partisi bulanan `stock_movements_YYYYMM`. Jalankan terjadwal sebelum bulan baru. |

@@ -45,6 +45,8 @@ DOMAINS = [
         ("roles", "Peran per tenant dengan daftar permission (contoh `order.void`, `stock.adjust`)."),
         ("user_roles", "Penugasan peran ke user, opsional dibatasi per outlet (`outlet_id` NULL = semua outlet)."),
         ("devices", "Perangkat POS terdaftar: token push, prefiks & nomor urut struk, cursor sinkron offline."),
+        ("auth_sessions", "Sesi login back office (dengan refresh token) dan kasir (terikat perangkat). Token hanya disimpan sebagai hash."),
+        ("device_pairing_codes", "Kode sekali pakai untuk menghubungkan tablet kasir ke outlet."),
         ("audit_logs", "Jejak perubahan sensitif (harga, stok manual, void, pengaturan). Append-only."),
     ]),
     ("Katalog", [
@@ -113,6 +115,8 @@ DOMAINS = [
 FUNCTION_DOCS = {
     "set_updated_at": "Trigger: mengisi `updated_at = now()` pada setiap UPDATE.",
     "current_tenant_id": "Tenant aktif dari setting sesi `app.tenant_id`. Dipakai sebagai default `tenant_id` dan oleh policy RLS.",
+    "auth_find_login": "Mencari tenant dan user dari email sebelum tenant diketahui. `SECURITY DEFINER`, hanya mengembalikan ID, hanya untuk `app_rw`.",
+    "auth_find_pairing_tenant": "Mencari tenant dari hash kode pairing. `SECURITY DEFINER`, hanya untuk `app_rw`.",
     "create_stock_movement_partition": "Membuat partisi bulanan `stock_movements_YYYYMM`. Jalankan terjadwal sebelum bulan baru.",
     "record_stock_movement": "**Satu-satunya pintu untuk mengubah `on_hand`.** Mengunci varian, memperbarui HPP rata-rata untuk pemasukan berbiaya, menulis ledger (dengan saldo berjalan) dan outbox `stock.changed`. Mengembalikan `on_hand` setelah pergerakan.",
     "reserve_stock": "Reservasi atomik lewat conditional UPDATE `on_hand − reserved ≥ qty`. Mengembalikan id reservasi, atau NULL jika stok tidak cukup.",
