@@ -14,3 +14,5 @@ packages/contracts/src/schema.ts
 .flutter-plugins*
 apps/pos/build/
 packages/escpos/pubspec.lock
+# salinan kerja sementara milik agent
+.claude/worktrees/
