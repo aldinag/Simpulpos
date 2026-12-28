@@ -6,7 +6,7 @@ import { RedisClient } from '../../common/redis.js';
 // Satu langkah atomik, supaya kunci tidak pernah tertinggal tanpa masa berlaku.
 const HIT = `
 local n = redis.call('INCR', KEYS[1])
-if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+if n == 1 or n <= tonumber(ARGV[2]) then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return { n, redis.call('TTL', KEYS[1]) }`;
 
 const REFUND = `
@@ -16,10 +16,20 @@ if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('DECR', KEYS[1]) end`;
 export class RateLimiter {
   constructor(@Inject(RedisClient) private readonly redis: RedisClient) {}
 
-  /** Mencatat satu percobaan. Dicatat sebelum diperiksa, jadi percobaan paralel ikut terhitung. */
-  async hit(scope: string, subject: string, limit: number, windowSeconds: number) {
+  /**
+   * Mencatat satu percobaan. Dicatat sebelum diperiksa, jadi percobaan paralel ikut terhitung.
+   * Masa berlaku dihitung dari percobaan pertama, atau dengan `lockout` dari percobaan
+   * terakhir yang diizinkan, sehingga kuncinya selalu berlaku penuh.
+   */
+  async hit(
+    scope: string,
+    subject: string,
+    limit: number,
+    windowSeconds: number,
+    { lockout = false } = {},
+  ) {
     const [count, ttl] = (await this.run((client) =>
-      client.eval(HIT, 1, this.key(scope, subject), windowSeconds),
+      client.eval(HIT, 1, this.key(scope, subject), windowSeconds, lockout ? limit : 0),
     )) as [number, number];
     if (count > limit) {
       throw new ProblemException(

@@ -5,9 +5,10 @@ import { writeAudit } from '../../common/audit.js';
 import type { AccessClaims } from '../../common/crypto/access-token.js';
 import { createOpaqueToken, parseOpaqueToken } from '../../common/crypto/opaque-token.js';
 import { Database } from '../../common/database.js';
-import { type Grant, Principal } from './principal.js';
+import { type DeviceContext, type Grant, Principal } from './principal.js';
 
 export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const CASHIER_TTL_SECONDS = 12 * 60 * 60;
 /** Dua tab bisa me-refresh bersamaan dengan token yang sama. */
 const REUSE_GRACE_SECONDS = 10;
 
@@ -32,6 +33,64 @@ export class SessionService {
       [sessionId, userId, hash, REFRESH_TTL_SECONDS],
     );
     return { sessionId, refreshToken: token };
+  }
+
+  /**
+   * Satu perangkat hanya punya satu sesi kasir. Pemanggil harus sudah mengunci baris
+   * perangkatnya, supaya dua login bersamaan tidak sama-sama aktif.
+   */
+  async createCashierSession(tx: PoolClient, deviceId: string, userId: string) {
+    await this.revokeForDevice(tx, deviceId);
+    const sessionId = randomUUID();
+    await tx.query(
+      `INSERT INTO auth_sessions (id, user_id, device_id, expires_at)
+       VALUES ($1, $2, $3, now() + make_interval(secs => $4))`,
+      [sessionId, userId, deviceId, CASHIER_TTL_SECONDS],
+    );
+    return sessionId;
+  }
+
+  async revokeForDevice(tx: PoolClient, deviceId: string) {
+    await tx.query(
+      'UPDATE auth_sessions SET revoked_at = now() WHERE device_id = $1 AND revoked_at IS NULL',
+      [deviceId],
+    );
+  }
+
+  /** null bila tokennya salah, perangkatnya dicabut, atau bisnisnya tidak aktif. */
+  async loadDevice(token: string): Promise<DeviceContext | null> {
+    const parsed = parseOpaqueToken(token);
+    if (!parsed) return null;
+    const { tenantId, id, hash } = parsed;
+    return this.db.withTenant(tenantId, async (tx) => {
+      const { rows } = await tx.query<{
+        name: string;
+        receipt_prefix: string;
+        outlet: DeviceContext['outlet'];
+        is_stale: boolean;
+      }>(
+        `SELECT d.name, d.receipt_prefix,
+                json_build_object('id', o.id, 'code', o.code, 'name', o.name) AS outlet,
+                coalesce(d.last_seen_at < now() - interval '1 minute', true) AS is_stale
+         FROM devices d
+         JOIN outlets o ON o.id = d.outlet_id
+         JOIN tenants t ON t.id = d.tenant_id AND t.status = 'active'
+         WHERE d.id = $1 AND d.token_hash = $2 AND d.status = 'active'`,
+        [id, hash],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      if (row.is_stale) {
+        await tx.query('UPDATE devices SET last_seen_at = now() WHERE id = $1', [id]);
+      }
+      return {
+        id,
+        tenantId,
+        name: row.name,
+        receiptPrefix: row.receipt_prefix,
+        outlet: row.outlet,
+      };
+    });
   }
 
   /** null bila sesi, user, bisnis, atau perangkatnya sudah tidak aktif. */

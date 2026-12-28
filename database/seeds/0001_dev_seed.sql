@@ -33,6 +33,7 @@ VALUES ('30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-0000000
 
 -- -----------------------------------------------------------------------------
 -- Role & user. Password back office semua akun demo: simpul-dev
+-- PIN kasir di POS: Kasir Demo 246810, Supervisor Demo 135790
 -- -----------------------------------------------------------------------------
 INSERT INTO roles (id, code, name, is_system, permissions) VALUES
   ('40000000-0000-0000-0000-000000000001', 'owner', 'Owner', true, '{*}'),
@@ -46,8 +47,8 @@ INSERT INTO roles (id, code, name, is_system, permissions) VALUES
 INSERT INTO users (id, full_name, email, phone, password_hash, pin_hash) VALUES
   ('50000000-0000-0000-0000-000000000001', 'Owner Demo',      'owner@demo.test',  '080000000001', '$argon2id$v=19$m=19456,t=2,p=1$5mbxrqZfZRv9oVYNJoceqw$oR+3bCKDKV4bZurxdSgTZ0Te5xYr6RZ+XN7w5m8O7lU', NULL),
   ('50000000-0000-0000-0000-000000000002', 'Admin Gudang Demo','gudang@demo.test', '080000000002', '$argon2id$v=19$m=19456,t=2,p=1$5mbxrqZfZRv9oVYNJoceqw$oR+3bCKDKV4bZurxdSgTZ0Te5xYr6RZ+XN7w5m8O7lU', NULL),
-  ('50000000-0000-0000-0000-000000000003', 'Kasir Demo',      NULL,               '080000000003', NULL, 'dev-placeholder-hash'),
-  ('50000000-0000-0000-0000-000000000004', 'Supervisor Demo', NULL,               '080000000004', NULL, 'dev-placeholder-hash');
+  ('50000000-0000-0000-0000-000000000003', 'Kasir Demo',      NULL,               '080000000003', NULL, '$argon2id$v=19$m=19456,t=2,p=1$c5psCVEcBWxuD6UXzDYXKQ$i6G0BrXA9vM2avOouWm/sn4PkIvoVTXxhrdKDdjZ1xc'),
+  ('50000000-0000-0000-0000-000000000004', 'Supervisor Demo', NULL,               '080000000004', NULL, '$argon2id$v=19$m=19456,t=2,p=1$CURUHTMGPmP3u5JIvFxJ/w$roc5cFhlVhkSXolS39nrlCyYG0gJ4l413McDh4ngu5w');
 
 INSERT INTO user_roles (user_id, role_id, outlet_id) VALUES
   ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', NULL),
