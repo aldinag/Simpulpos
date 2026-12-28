@@ -60,10 +60,12 @@ simpul-platform/                  (folder kode: lihat README.md di root)
 │   │   ├── gofood.md
 │   │   ├── shopeefood.md
 │   │   └── aggregator.md
-│   └── 09-team-deliverables/
-│       └── parallel-team-deliverable-v1.md ← PRD & user stories, ERD teks,
-│                                             queue anti-overselling, sitemap,
-│                                             wireframe kasir, edge & test cases
+│   ├── 09-team-deliverables/
+│   │   └── parallel-team-deliverable-v1.md ← PRD & user stories, ERD teks,
+│   │                                         queue anti-overselling, sitemap,
+│   │                                         wireframe kasir, edge & test cases
+│   └── 10-implementation-plans/
+│       └── auth.md               ← Rencana login & perangkat
 ├── database/                     ← Skema PostgreSQL siap jalan (lihat database/README.md)
 │   ├── migrations/               ← 0001–0008: tabel, fungsi stok, RLS
 │   ├── seeds/                    ← data demo
