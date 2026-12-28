@@ -78,9 +78,173 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Problem' }
+  /auth/pin-login:
+    post:
+      operationId: pinLogin
+      summary: Login kasir di perangkat POS. Sesi kasir sebelumnya di perangkat ini dicabut.
+      security: [{ device: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, pin]
+              properties:
+                user_id: { type: string, format: uuid }
+                pin: { type: string, pattern: '^[0-9]{4,6}$' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CashierSession' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /devices/pairing-codes:
+    post:
+      operationId: createPairingCode
+      summary: Membuat kode pairing sekali pakai yang berlaku 10 menit (izin device.manage)
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outlet_id, device_name]
+              properties:
+                outlet_id: { type: string, format: uuid }
+                device_name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '201':
+          description: Dibuat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairingCode' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /devices/register:
+    post:
+      operationId: registerDevice
+      summary: Menukar kode pairing dengan device token. Kode hanya berlaku sekali.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, platform, app_version]
+              properties:
+                code:
+                  { type: string, description: 'Huruf kecil, spasi, dan tanda hubung diabaikan' }
+                platform: { type: string, enum: [android, windows, ios, web] }
+                app_version: { type: string, maxLength: 40 }
+      responses:
+        '201':
+          description: Terdaftar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegisteredDevice' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /devices:
+    get:
+      operationId: listDevices
+      summary: Semua perangkat, termasuk yang sudah dicabut (izin device.manage)
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceList' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /devices/{id}:
+    patch:
+      operationId: renameDevice
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /devices/{id}/revoke:
+    post:
+      operationId: revokeDevice
+      summary: Mencabut perangkat beserta sesi kasirnya. Aman dipanggil berulang.
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Dicabut }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /devices/me/cashiers:
+    get:
+      operationId: listDeviceCashiers
+      summary: Perangkat ini dan kasir yang boleh login di outletnya
+      security: [{ device: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceCashiers' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /users/{id}/pin:
+    put:
+      operationId: setUserPin
+      summary: Mengatur PIN kasir dan mencabut sesi kasirnya (izin user.manage)
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: { type: string, pattern: '^[0-9]{4,6}$' }
+      responses:
+        '204': { description: Tersimpan }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    device:
+      type: http
+      scheme: bearer
+      description: Device token dari /devices/register. Ditolak dengan kode DEVICE_REVOKED bila tidak berlaku.
   responses:
     Problem:
       description: Error
@@ -170,3 +334,72 @@ components:
             properties:
               outlet_id: { type: [string, 'null'], description: null berarti semua outlet }
               permissions: { type: array, items: { type: string } }
+    PairingCode:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code: { type: string, description: 8 karakter tanpa huruf dan angka yang mirip }
+        expires_at: { type: string, format: date-time }
+    Device:
+      type: object
+      required:
+        [id, name, outlet, platform, app_version, receipt_prefix, status, last_seen_at, created_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        outlet: { $ref: '#/components/schemas/OutletRef' }
+        platform: { type: string, enum: [android, windows, ios, web] }
+        app_version: { type: [string, 'null'] }
+        receipt_prefix: { type: string }
+        status: { type: string, enum: [active, revoked] }
+        last_seen_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    DeviceList:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Device' } }
+    DeviceIdentity:
+      type: object
+      required: [id, name, receipt_prefix]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        receipt_prefix: { type: string }
+    RegisteredDevice:
+      type: object
+      required: [device_token, device, outlet, tenant]
+      properties:
+        device_token: { type: string }
+        device: { $ref: '#/components/schemas/DeviceIdentity' }
+        outlet: { $ref: '#/components/schemas/OutletRef' }
+        tenant:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+    Cashier:
+      type: object
+      required: [id, full_name]
+      properties:
+        id: { type: string }
+        full_name: { type: string }
+    DeviceCashiers:
+      type: object
+      required: [device, outlet, cashiers]
+      properties:
+        device: { $ref: '#/components/schemas/DeviceIdentity' }
+        outlet: { $ref: '#/components/schemas/OutletRef' }
+        cashiers: { type: array, items: { $ref: '#/components/schemas/Cashier' } }
+    CashierSession:
+      type: object
+      required: [access_token, expires_in, user, permissions]
+      properties:
+        access_token: { type: string }
+        expires_in: { type: integer, description: Detik (12 jam) }
+        user: { $ref: '#/components/schemas/Cashier' }
+        permissions:
+          description: Izin di outlet perangkat ini, untuk tampilan. Server tetap memeriksa sendiri.
+          type: array
+          items: { type: string }
