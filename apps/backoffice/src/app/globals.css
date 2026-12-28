@@ -1,1 +1,13 @@
 @import 'tailwindcss';
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-teal-700);
+    outline-offset: 2px;
+  }
+
+  /* Judul difokuskan lewat kode supaya pembaca layar pindah ke sana, bukan untuk dioperasikan. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
+}

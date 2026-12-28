@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import './globals.css';
 import { Providers } from './providers';
 
-export const metadata: Metadata = { title: 'Simpul Back Office' };
+export const metadata: Metadata = {
+  title: { default: 'Simpul Back Office', template: '%s · Simpul Back Office' },
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
