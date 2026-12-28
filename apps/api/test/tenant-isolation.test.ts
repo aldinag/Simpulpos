@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Database } from '../src/common/database.js';
-import { loadEnv } from '../src/common/env.js';
+import { apiEnvSchema, loadEnv } from '../src/common/env.js';
 
 // Butuh database yang sudah dimigrasi dan diisi seed.
 const TENANT = '10000000-0000-0000-0000-000000000001';
@@ -11,7 +11,7 @@ const count = 'SELECT count(*)::int AS n FROM products';
 let db: Database;
 beforeAll(() => {
   // Satu koneksi saja, supaya kebocoran tenant antar transaksi pasti terlihat.
-  db = new Database(new pg.Pool({ connectionString: loadEnv().DATABASE_URL, max: 1 }));
+  db = new Database(new pg.Pool({ connectionString: loadEnv(apiEnvSchema).DATABASE_URL, max: 1 }));
 });
 afterAll(() => db.onModuleDestroy());
 

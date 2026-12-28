@@ -5,6 +5,7 @@ import type { Queue } from 'bullmq';
 import type { Response } from 'express';
 import { Database } from '../../common/database.js';
 import { MAINTENANCE_QUEUE } from '../../common/queues.js';
+import { Public } from '../auth/index.js';
 
 const TIMEOUT_MS = 2000;
 
@@ -25,6 +26,7 @@ async function probe(check: () => Promise<unknown>): Promise<Schemas['Dependency
   }
 }
 
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(

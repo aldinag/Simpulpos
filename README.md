@@ -47,6 +47,8 @@ psql postgres://app_migrator:simpul_dev@localhost:5442/simpul -v ON_ERROR_STOP=1
 pnpm dev
 ```
 
+Akun demo: `owner@demo.test` dan `gudang@demo.test`, password `simpul-dev`.
+
 Back office: http://localhost:3000. API: http://localhost:3001/api/v1/health/ready.
 
 ## Perintah lain
@@ -54,7 +56,9 @@ Back office: http://localhost:3000. API: http://localhost:3001/api/v1/health/rea
 | Perintah | Kegunaan |
 |---|---|
 | `pnpm turbo run build typecheck test` | Build dan unit test |
-| `pnpm test:int` | Uji isolasi tenant API (butuh database yang sudah diisi seed) |
+| `pnpm test:int` | Uji API terhadap database dan Redis sungguhan (butuh seed) |
+| `pnpm cli tenant:create …` | Membuat bisnis baru beserta Owner. Password tampil sekali |
+| `pnpm cli user:reset-password --email …` | Mengganti password dan mengeluarkan semua sesinya |
 | `pnpm db:test` | Uji fungsi stok, RLS, dan race condition di database sementara. Koneksi lewat `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` |
 | `pnpm db:docs` | Menulis ulang data dictionary setelah menambah migrasi |
 | `pnpm lint` · `pnpm lint:boundaries` | ESLint · batas antar modul ([aturan modul](apps/api/src/modules/README.md)) |

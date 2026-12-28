@@ -16,6 +16,7 @@
     "lint:boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
     "format": "prettier --write \"{apps,packages,database,infra}/**/*.{ts,tsx,mjs,json,yaml,css}\" \"*.{json,mjs,cjs,yaml}\"",
     "format:check": "prettier --check \"{apps,packages,database,infra}/**/*.{ts,tsx,mjs,json,yaml,css}\" \"*.{json,mjs,cjs,yaml}\"",
+    "cli": "turbo run build --filter=@simpul/api --output-logs=errors-only && pnpm --filter @simpul/api cli",
     "db:migrate": "node database/tools/migrate.mjs",
     "db:test": "bash database/tools/test.sh",
     "db:docs": "python3 database/tools/gen_data_dictionary.py --fresh"
