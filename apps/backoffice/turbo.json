@@ -1,0 +1,7 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    // next build dan next typegen sama-sama menulis .next/types, jadi tidak boleh bersamaan.
+    "typecheck": { "dependsOn": ["^build", "build"] }
+  }
+}
