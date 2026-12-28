@@ -49,7 +49,7 @@
 |---|---|
 | Password dan PIN | Argon2id dari `node:crypto`, tanpa dependensi native. Disimpan dalam format PHC agar parameter bisa dinaikkan |
 | Access token | JWT HS256 lewat `jose`: 15 menit untuk back office, 12 jam untuk kasir. Isi: `sub`, `tid`, `sid`, `oid`, `did`, `exp` |
-| Refresh dan device token | `<tenant_id>.<256-bit acak>`, disimpan sebagai SHA-256. ID tenant di depan membuat pencariannya tetap di bawah RLS |
+| Refresh dan device token | `<tenant_id>.<id sesi/perangkat>.<256-bit acak>`, disimpan sebagai SHA-256. ID tenant di depan membuat pencariannya tetap di bawah RLS |
 | Rotasi refresh token | Diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya. Jeda 10 detik mencegah dua tab saling mengeluarkan |
 | Cookie | `HttpOnly`, `Secure`, `SameSite=Strict`, path `/api/v1/auth`, dan pemeriksaan header `Origin`. Back office dan API harus berada di domain induk yang sama |
 | Access token di browser | Hanya di memori, tidak di `localStorage` |
@@ -67,8 +67,8 @@ Setiap tahap adalah satu PR ke `dev` dengan CI lolos.
 
 | # | Isi | Selesai jika |
 |---|---|---|
-| 1 | **Fondasi:** migrasi 0009, hashing, token, format error RFC 7807, validasi input | Uji SQL membuktikan fungsi pencarian tidak membocorkan kolom lain |
-| 2 | **Back office API:** login, refresh, logout, `/me`, guard `@RequirePermission`, CLI `tenant:create`, password dev di seed | Request tanpa izin ditolak dan data tenant lain tidak terlihat |
+| 1 ✅ | **Fondasi:** migrasi 0009, hashing, token, format error RFC 7807, validasi input | Uji SQL membuktikan fungsi pencarian tidak membocorkan kolom lain |
+| 2 ✅ | **Back office API:** login, refresh, logout, `/me`, guard `@RequirePermission`, CLI `tenant:create`, password dev di seed | Request tanpa izin ditolak dan data tenant lain tidak terlihat |
 | 3 | **Perangkat:** kode pairing, register, daftar, ubah, cabut | Kode hanya bisa dipakai sekali, juga saat dua tablet memakainya bersamaan |
 | 4 | **PIN:** `PUT /users/{id}/pin`, daftar kasir, `pin-login` | Penguncian berlaku dan kasir outlet lain ditolak |
 | 5 | **UI back office:** halaman login, perlindungan rute, halaman Perangkat | Owner bisa pairing dan mencabut tablet lewat browser |

@@ -18,6 +18,7 @@ export class ProblemException extends Error {
     readonly code: string,
     readonly title: string,
     readonly extra: Pick<Problem, 'detail' | 'errors'> = {},
+    readonly headers: Record<string, string> = {},
   ) {
     super(title);
   }
@@ -49,7 +50,7 @@ export class ProblemFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const req = host.switchToHttp().getRequest<Request>();
     const res = host.switchToHttp().getResponse<Response>();
-    const { status, code, title, extra } = toProblem(error);
+    const { status, code, title, extra, headers } = toProblem(error);
 
     // originalUrl memuat prefix /api/v1. Query string dibuang karena bisa berisi data pribadi.
     const path = req.originalUrl.replace(/\?.*$/, '');
@@ -71,6 +72,6 @@ export class ProblemFilter implements ExceptionFilter {
       request_id: requestId,
       ...extra,
     };
-    res.status(status).type('application/problem+json').send(JSON.stringify(body));
+    res.status(status).set(headers).type('application/problem+json').send(JSON.stringify(body));
   }
 }

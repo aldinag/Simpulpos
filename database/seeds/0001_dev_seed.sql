@@ -32,20 +32,20 @@ VALUES ('30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-0000000
         'KMG-STORE', 'Kemang - Toko', 'store');
 
 -- -----------------------------------------------------------------------------
--- Role & user (hash di bawah hanya placeholder, bukan kredensial nyata)
+-- Role & user. Password back office semua akun demo: simpul-dev
 -- -----------------------------------------------------------------------------
 INSERT INTO roles (id, code, name, is_system, permissions) VALUES
   ('40000000-0000-0000-0000-000000000001', 'owner', 'Owner', true, '{*}'),
   ('40000000-0000-0000-0000-000000000002', 'admin_gudang', 'Admin Gudang', true,
-     '{catalog.read,catalog.write,stock.read,stock.adjust,stock.transfer,stock.opname,channel.mapping}'),
+     '{catalog.read,catalog.write,stock.read,stock.adjust,stock.receive,stock.transfer,stock.opname,channel.mapping}'),
   ('40000000-0000-0000-0000-000000000003', 'kasir', 'Kasir', true,
-     '{pos.sell,pos.hold,pos.split,shift.open,shift.close,cash.move,order.online.accept,menu.toggle}'),
+     '{pos.sell,pos.hold,pos.split,shift.open,shift.close,cash.move,order.read,order.online.accept,menu.toggle}'),
   ('40000000-0000-0000-0000-000000000004', 'supervisor', 'Supervisor', true,
-     '{pos.sell,order.void,order.refund,discount.override,shift.close}');
+     '{pos.sell,order.read,order.void,order.refund,discount.override,shift.close}');
 
 INSERT INTO users (id, full_name, email, phone, password_hash, pin_hash) VALUES
-  ('50000000-0000-0000-0000-000000000001', 'Owner Demo',      'owner@demo.test',  '080000000001', 'dev-placeholder-hash', NULL),
-  ('50000000-0000-0000-0000-000000000002', 'Admin Gudang Demo','gudang@demo.test', '080000000002', 'dev-placeholder-hash', NULL),
+  ('50000000-0000-0000-0000-000000000001', 'Owner Demo',      'owner@demo.test',  '080000000001', '$argon2id$v=19$m=19456,t=2,p=1$5mbxrqZfZRv9oVYNJoceqw$oR+3bCKDKV4bZurxdSgTZ0Te5xYr6RZ+XN7w5m8O7lU', NULL),
+  ('50000000-0000-0000-0000-000000000002', 'Admin Gudang Demo','gudang@demo.test', '080000000002', '$argon2id$v=19$m=19456,t=2,p=1$5mbxrqZfZRv9oVYNJoceqw$oR+3bCKDKV4bZurxdSgTZ0Te5xYr6RZ+XN7w5m8O7lU', NULL),
   ('50000000-0000-0000-0000-000000000003', 'Kasir Demo',      NULL,               '080000000003', NULL, 'dev-placeholder-hash'),
   ('50000000-0000-0000-0000-000000000004', 'Supervisor Demo', NULL,               '080000000004', NULL, 'dev-placeholder-hash');
 

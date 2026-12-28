@@ -32,7 +32,66 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Readiness' }
+  /auth/login:
+    post:
+      operationId: login
+      summary: Login back office. Refresh token dikirim sebagai cookie httpOnly.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/AccessToken' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /auth/refresh:
+    post:
+      operationId: refresh
+      summary: Menukar cookie refresh dengan access token baru
+      responses:
+        '200': { $ref: '#/components/responses/AccessToken' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /auth/logout:
+    post:
+      operationId: logout
+      security: [{ bearer: [] }]
+      responses:
+        '204': { description: Sesi dicabut }
+        '401': { $ref: '#/components/responses/Problem' }
+  /me:
+    get:
+      operationId: getMe
+      summary: Profil, outlet, dan izin pengguna yang login
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Problem' }
 components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    AccessToken:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AccessToken' }
   schemas:
     Liveness:
       type: object
@@ -69,3 +128,45 @@ components:
             properties:
               field: { type: string }
               code: { type: string }
+    AccessToken:
+      type: object
+      required: [access_token, expires_in]
+      properties:
+        access_token: { type: string }
+        expires_in: { type: integer, description: Detik }
+    OutletRef:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+    Me:
+      type: object
+      required: [user, tenant, outlets, grants]
+      properties:
+        user:
+          type: object
+          required: [id, full_name, email]
+          properties:
+            id: { type: string }
+            full_name: { type: string }
+            email: { type: [string, 'null'] }
+        tenant:
+          type: object
+          required: [id, name, timezone]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            timezone: { type: string }
+        outlets:
+          type: array
+          items: { $ref: '#/components/schemas/OutletRef' }
+        grants:
+          type: array
+          items:
+            type: object
+            required: [outlet_id, permissions]
+            properties:
+              outlet_id: { type: [string, 'null'], description: null berarti semua outlet }
+              permissions: { type: array, items: { type: string } }

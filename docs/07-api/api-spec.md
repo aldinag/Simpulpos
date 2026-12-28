@@ -22,8 +22,10 @@ Dokumen terkait: [Contoh alur detail](examples.md) · [Event realtime](realtime-
 | Kasir di POS | `POST /auth/pin-login` (`device_token` + `user_id` + PIN) | Access JWT 12 jam, terikat ke `device_id` + `outlet_id` |
 | Supervisor override | `POST /auth/pin-verify` | `override_token` sekali pakai, 60 detik, berisi scope izin (misalnya `order.void`) |
 
-Klaim JWT: `sub` (user), `tid` (tenant), `oid` (outlet, opsional), `did` (device, opsional), `perms` (array izin), `exp`.
-API mengeset `app.tenant_id` dari klaim `tid` di setiap transaksi database.
+Klaim JWT: `sub` (user), `tid` (tenant), `sid` (sesi), `oid` (outlet, opsional), `did` (device, opsional), `exp`.
+API mengeset `app.tenant_id` dari klaim `tid` di setiap transaksi database. Izin tidak disimpan di token: izin, status user, sesi, dan perangkat dibaca dari database di setiap request, sehingga pencabutan berlaku seketika. Klien membaca izin dari `GET /me`.
+
+Refresh token diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya. `POST /auth/refresh` mewajibkan header `Origin` back office.
 
 ### 1.2 Header Standar
 
@@ -74,14 +76,14 @@ GET /orders?limit=50&cursor=eyJjIjoiMjAyNi0xMi0xNVQwODowMDowMFoiLCJpZCI6Ii4uLiJ9
 | HTTP | `code` (contoh) | Kapan |
 |---|---|---|
 | 400 | `VALIDATION_FAILED` | Body tidak valid |
-| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED` | |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS` | `TOKEN_EXPIRED`: panggil `/auth/refresh` |
 | 403 | `FORBIDDEN`, `OVERRIDE_REQUIRED` | Butuh PIN supervisor |
 | 404 | `NOT_FOUND` | |
 | 409 | `INSUFFICIENT_STOCK`, `IDEMPOTENCY_CONFLICT`, `SHIFT_ALREADY_OPEN`, `INVALID_STATE_TRANSITION` | |
 | 412 | `VERSION_MISMATCH` | `If-Match` tidak cocok |
 | 422 | `BUSINESS_RULE_VIOLATION` | Contoh: tutup shift saat masih ada hold order |
 | 429 | `RATE_LIMITED` | Sertakan `Retry-After` |
-| 502/503 | `CHANNEL_UNAVAILABLE`, `PAYMENT_GATEWAY_UNAVAILABLE` | Ketergantungan eksternal gagal |
+| 502/503 | `SERVICE_UNAVAILABLE`, `CHANNEL_UNAVAILABLE`, `PAYMENT_GATEWAY_UNAVAILABLE` | Ketergantungan eksternal gagal |
 
 ### 1.6 Tipe Data
 

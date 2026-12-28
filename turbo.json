@@ -11,7 +11,7 @@
     "test:int": {
       "dependsOn": ["^build"],
       "cache": false,
-      "passThroughEnv": ["DATABASE_URL", "WORKER_DATABASE_URL", "REDIS_URL"]
+      "passThroughEnv": ["DATABASE_URL", "WORKER_DATABASE_URL", "REDIS_URL", "JWT_SECRET"]
     },
     "dev": {
       "dependsOn": ["^build"],
