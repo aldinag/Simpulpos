@@ -11,6 +11,10 @@ export async function createApp(env: ApiEnv, options: { logger?: false } = {}) {
   app.disable('x-powered-by');
   app.setGlobalPrefix('api/v1');
   app.useGlobalFilters(new ProblemFilter());
-  app.enableCors({ origin: env.CORS_ORIGIN, credentials: true });
+  app.enableCors({
+    origin: env.CORS_ORIGIN,
+    credentials: true,
+    exposedHeaders: ['Retry-After'],
+  });
   return app;
 }

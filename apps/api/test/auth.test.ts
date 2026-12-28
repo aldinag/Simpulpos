@@ -33,7 +33,8 @@ afterAll(() => app.close());
 
 beforeEach(async () => {
   const bytes = randomUUID().replaceAll('-', '');
-  ip = `2001:db8:${bytes.slice(0, 4)}:${bytes.slice(4, 8)}::1`;
+  // Tiap kelompok diawali `a`: PostgreSQL membuang nol di depan.
+  ip = `2001:db8:a${bytes.slice(0, 3)}:a${bytes.slice(3, 6)}::1`;
   // Bisnis baru per uji: tidak bergantung urutan dan sekaligus menguji CLI-nya.
   const email = `owner-${randomUUID()}@uji.test`;
   const created = await createTenant(db, {
@@ -216,6 +217,7 @@ it('hanya endpoint yang terdaftar publik yang bisa diakses tanpa token', async (
   const publicRoutes = [
     'POST /auth/login',
     'POST /auth/refresh',
+    'POST /devices/register',
     'GET /health/live',
     'GET /health/ready',
   ];
@@ -230,7 +232,16 @@ it('hanya endpoint yang terdaftar publik yang bisa diakses tanpa token', async (
         )
       : [],
   );
-  expect(routes).toEqual(expect.arrayContaining([...publicRoutes, 'GET /me']));
+  expect(routes).toEqual(
+    expect.arrayContaining([
+      ...publicRoutes,
+      'GET /me',
+      'GET /devices',
+      'GET /devices/me/cashiers',
+      'POST /auth/pin-login',
+      'PUT /users/:id/pin',
+    ]),
+  );
   for (const route of routes.filter((r) => !publicRoutes.includes(r))) {
     const [method, path] = route.split(' ') as [string, string];
     expect((await call(method, path)).status, route).toBe(401);

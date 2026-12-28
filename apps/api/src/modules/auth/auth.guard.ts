@@ -2,12 +2,16 @@ import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@ne
 import { Reflector } from '@nestjs/core';
 import { errors } from 'jose';
 import { AccessTokens } from '../../common/crypto/access-token.js';
-import { ProblemException } from '../../common/http/problem.js';
-import { type AuthedRequest, PERMISSION, PUBLIC } from './decorators.js';
+import { forbidden, ProblemException } from '../../common/http/problem.js';
+import { type AuthedRequest, DEVICE, PERMISSION, PUBLIC } from './decorators.js';
 import { SessionService } from './session.service.js';
 
 export const unauthenticated = () =>
   new ProblemException(401, 'UNAUTHENTICATED', 'Perlu login kembali');
+
+/** Tanda bagi tablet untuk kembali ke layar pairing, berbeda dari sesi kasir yang habis. */
+export const deviceRevoked = () =>
+  new ProblemException(401, 'DEVICE_REVOKED', 'Perangkat tidak terhubung lagi');
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -25,6 +29,13 @@ export class AuthGuard implements CanActivate {
     const token = /^Bearer (\S+)$/i.exec(req.get('authorization') ?? '')?.[1];
     if (!token) throw unauthenticated();
 
+    if (this.reflector.getAllAndOverride<boolean>(DEVICE, targets)) {
+      const device = await this.sessions.loadDevice(token);
+      if (!device) throw deviceRevoked();
+      req.device = device;
+      return true;
+    }
+
     const claims = await this.tokens.verify(token).catch((err: unknown) => {
       // Klien memakai kode ini sebagai tanda untuk memanggil /auth/refresh.
       if (err instanceof errors.JWTExpired) {
@@ -38,9 +49,7 @@ export class AuthGuard implements CanActivate {
     req.principal = principal;
 
     const permission = this.reflector.getAllAndOverride<string>(PERMISSION, targets);
-    if (permission && !principal.can(permission)) {
-      throw new ProblemException(403, 'FORBIDDEN', 'Tidak punya izin');
-    }
+    if (permission && !principal.can(permission)) throw forbidden();
     return true;
   }
 }

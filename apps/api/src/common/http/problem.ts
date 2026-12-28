@@ -32,6 +32,9 @@ const HTTP_PROBLEMS: Record<number, [code: string, title: string]> = {
   413: ['PAYLOAD_TOO_LARGE', 'Data terlalu besar'],
 };
 
+export const forbidden = () => new ProblemException(403, 'FORBIDDEN', 'Tidak punya izin');
+export const notFound = () => new ProblemException(404, 'NOT_FOUND', 'Tidak ditemukan');
+
 function toProblem(error: unknown): ProblemException {
   if (error instanceof ProblemException) return error;
   if (error instanceof HttpException && error.getStatus() < 500) {
