@@ -1,0 +1,28 @@
+sequenceDiagram
+  participant P as Platform (Shopee/GrabFood)
+  participant W as Webhook Ingestor
+  participant Q as Queue
+  participant A as Channel Adapter
+  participant O as Order Module
+  participant I as Inventory Module
+  participant S as Sync Worker
+  participant K as POS (Kasir)
+
+  P->>W: POST /webhooks/shopee (order.created)
+  W->>W: Verifikasi signature, simpan raw ke webhook_inbox
+  W-->>P: 200 OK (< 1 detik)
+  W->>Q: enqueue(inbox_id)
+  Q->>A: proses event
+  A->>P: GET order detail (payload webhook sering parsial)
+  A->>O: upsert order (UNIQUE channel_account_id + external_order_id)
+  O->>I: reserve stock (transaksi atomik)
+  alt stok cukup
+    I-->>O: reserved
+    O->>K: push notifikasi pesanan (WebSocket/FCM)
+  else stok tidak cukup
+    I-->>O: insufficient
+    O->>K: alert "perlu tindakan" (tolak/ganti/out-of-stock)
+  end
+  I->>Q: outbox: stock.changed(variant_id)
+  Q->>S: debounce 2–5 detik per SKU
+  S->>P: update stok/availability ke SEMUA channel kecuali sumber

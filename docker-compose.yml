@@ -1,0 +1,26 @@
+# Port 5442 dan 6389 dipilih agar tidak bentrok dengan PostgreSQL/Redis yang sudah terpasang.
+name: simpul
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: simpul_dev
+    ports: ['127.0.0.1:5442:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/local/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h localhost -U app_migrator -d simpul']
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    # BullMQ mensyaratkan noeviction
+    command: redis-server --maxmemory-policy noeviction
+    ports: ['127.0.0.1:6389:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      retries: 20
+volumes:
+  pgdata:

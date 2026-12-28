@@ -1,0 +1,9 @@
+# apps/pos dan packages/escpos adalah proyek Dart, jadi sengaja tidak didaftarkan di sini.
+packages:
+  - apps/api
+  - apps/backoffice
+  - packages/contracts
+
+# Akselerator native opsional untuk BullMQ; versi JavaScript-nya sudah cukup.
+allowBuilds:
+  msgpackr-extract: false

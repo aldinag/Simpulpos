@@ -1,0 +1,40 @@
+flowchart LR
+  subgraph Client
+    POS[POS App<br/>Android/Windows<br/>SQLite lokal]
+    BO[Back Office Web<br/>Admin Gudang & Owner]
+  end
+
+  subgraph Core["Core Backend (Modular Monolith)"]
+    GW[API Gateway / Auth]
+    ORD[Order Module]
+    INV[Inventory Module<br/>Ledger + Reservation]
+    CAT[Catalog Module<br/>Produk, Varian, Resep, Harga]
+    PAY[Payment Module]
+    RPT[Reporting Module]
+    OUTBOX[(Outbox Table)]
+  end
+
+  subgraph Integration["Channel Integration Layer"]
+    WH[Webhook Ingestor<br/>verify signature → inbox]
+    INBOX[(Webhook Inbox)]
+    Q[[Message Queue]]
+    ADP[Channel Adapters<br/>TikTokShop/Tokopedia · Shopee<br/>GoFood · GrabFood · ShopeeFood]
+    SYNC[Stock/Price Sync Worker<br/>debounce + rate limit]
+    REC[Reconciliation Jobs<br/>polling order & settlement]
+  end
+
+  DB[(PostgreSQL)]
+  RD[(Redis<br/>lock, cache, rate limit)]
+  RT[Realtime Push<br/>WebSocket / FCM]
+
+  POS <--> GW
+  BO <--> GW
+  GW --> ORD & INV & CAT & PAY & RPT
+  ORD & INV & CAT --> DB
+  ORD & INV --> OUTBOX --> Q
+  Platform((Marketplace &<br/>Food Delivery)) -- webhook --> WH --> INBOX --> Q
+  Q --> ADP --> ORD
+  Q --> SYNC --> Platform
+  REC --> Platform
+  ORD --> RT --> POS
+  PAY <--> PG((Payment Gateway<br/>QRIS/E-wallet))

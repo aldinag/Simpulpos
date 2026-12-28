@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+.env
+.env.local
+.DS_Store
+# dibuat dari openapi.yaml saat build
+packages/contracts/src/schema.ts
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins*
+apps/pos/build/
+packages/escpos/pubspec.lock

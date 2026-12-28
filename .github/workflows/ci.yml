@@ -1,0 +1,67 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [dev, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm lint:boundaries
+      - run: pnpm turbo run build typecheck test
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      MIGRATOR_DATABASE_URL: postgres://app_migrator:simpul_dev@localhost:5432/simpul
+      DATABASE_URL: postgres://app_rw:simpul_dev@localhost:5432/simpul
+      WORKER_DATABASE_URL: postgres://app_worker:simpul_dev@localhost:5432/simpul
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:test
+      - run: psql -d postgres -v ON_ERROR_STOP=1 -f infra/local/init.sql
+      - run: pnpm db:migrate
+      - run: psql "$MIGRATOR_DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seeds/0001_dev_seed.sql
+      - run: pnpm test:int
+      - name: Data dictionary sesuai skema
+        run: pnpm db:docs && git diff --exit-code docs/02-database/data-dictionary.md
+
+  pos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: dart pub get && dart analyze && dart test
+        working-directory: packages/escpos
+      - run: flutter pub get && flutter analyze && flutter test
+        working-directory: apps/pos

@@ -1,0 +1,10 @@
+name: simpul_escpos
+description: Format struk untuk printer thermal 58/80 mm.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  test: ^1.25.0

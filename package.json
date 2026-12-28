@@ -1,0 +1,33 @@
+{
+  "name": "simpul-platform",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "test:int": "turbo run test:int",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint .",
+    "lint:boundaries": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "format": "prettier --write \"{apps,packages,database,infra}/**/*.{ts,tsx,mjs,json,yaml,css}\" \"*.{json,mjs,cjs,yaml}\"",
+    "format:check": "prettier --check \"{apps,packages,database,infra}/**/*.{ts,tsx,mjs,json,yaml,css}\" \"*.{json,mjs,cjs,yaml}\"",
+    "db:migrate": "node database/tools/migrate.mjs",
+    "db:test": "bash database/tools/test.sh",
+    "db:docs": "python3 database/tools/gen_data_dictionary.py --fresh"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "dependency-cruiser": "18.9.1",
+    "eslint": "10.17.0",
+    "pg": "8.23.1",
+    "prettier": "3.10.3",
+    "turbo": "2.11.17",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

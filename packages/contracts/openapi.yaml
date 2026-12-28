@@ -1,0 +1,51 @@
+# Sumber kebenaran kontrak API. Tambahkan endpoint dari docs/07-api/api-spec.md di sini
+# saat mulai diimplementasikan; tipe TypeScript dibuat ulang otomatis saat build.
+openapi: 3.1.0
+info:
+  title: Simpul API
+  version: 1.0.0
+servers:
+  - url: http://localhost:3001/api/v1
+paths:
+  /health/live:
+    get:
+      operationId: getLiveness
+      summary: Proses hidup
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Liveness' }
+  /health/ready:
+    get:
+      operationId: getReadiness
+      summary: Database dan Redis bisa dijangkau
+      responses:
+        '200':
+          description: Siap
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+        '503':
+          description: Salah satu dependensi tidak bisa dijangkau
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Readiness' }
+components:
+  schemas:
+    Liveness:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }
+    DependencyStatus:
+      type: string
+      enum: [up, down]
+    Readiness:
+      type: object
+      required: [status, database, redis]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        database: { $ref: '#/components/schemas/DependencyStatus' }
+        redis: { $ref: '#/components/schemas/DependencyStatus' }
