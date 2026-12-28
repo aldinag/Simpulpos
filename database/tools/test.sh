@@ -14,6 +14,7 @@ trap 'dropdb --force --if-exists "$db"; rm -rf "$tmp"' EXIT
 
 for f in migrations/*.sql seeds/*.sql; do run -f "$f" >/dev/null; done
 run -f tests/0001_stock_and_rls_test.sql
+run -f tests/0003_auth_test.sql
 
 # Dua sesi berebut stok yang sama: tepat satu harus ditolak.
 run -At -v no=RACE-A -f tests/0002_concurrent_reservation.sql >"$tmp/a" & a=$!

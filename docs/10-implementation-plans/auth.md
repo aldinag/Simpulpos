@@ -2,7 +2,7 @@
 
 | Atribut | Nilai |
 |---|---|
-| Status | Menunggu persetujuan Owner |
+| Status | Disetujui Owner 2026-12-28 (K1–K3 sesuai rekomendasi) |
 | Tanggal | 2026-12-28 |
 | Acuan | [api-spec.md](../07-api/api-spec.md) §1.1 dan §2.1, [0001_foundation.sql](../../database/migrations/0001_foundation.sql), [0008_row_level_security.sql](../../database/migrations/0008_row_level_security.sql) |
 

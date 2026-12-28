@@ -18,29 +18,31 @@ database/
 │   ├── 0006_integration_finance.sql  webhook_inbox, outbox_events, sync_jobs, notifications,
 │   │                                 receipt_deliveries, settlements
 │   ├── 0007_stock_functions.sql      fungsi stok + view v_stock_available, v_channel_listing_targets
-│   └── 0008_row_level_security.sql   isolasi tenant (RLS)
+│   ├── 0008_row_level_security.sql   isolasi tenant (RLS)
+│   └── 0009_auth.sql                 sesi login, pairing perangkat, pencarian sebelum tenant diketahui
 ├── seeds/
 │   └── 0001_dev_seed.sql             data demo (JANGAN di production)
 ├── tests/
 │   ├── 0001_stock_and_rls_test.sql   13 uji fungsional (auto-rollback)
-│   └── 0002_concurrent_reservation.sql  uji race condition 2 sesi
+│   ├── 0002_concurrent_reservation.sql  uji race condition 2 sesi
+│   └── 0003_auth_test.sql            4 uji auth (auto-rollback)
 └── tools/
     ├── migrate.mjs                   penerap migrasi (pnpm db:migrate)
     ├── test.sh                       penjalan semua uji (pnpm db:test)
     └── gen_data_dictionary.py        generator docs/02-database/data-dictionary.md
 ```
 
-Ringkasan: **55 tabel** (ditambah 1 partisi default ledger), 10 fungsi (8 fungsi stok + 2 utilitas: `set_updated_at`, `current_tenant_id`), 2 view.
+Ringkasan: **57 tabel** (ditambah 1 partisi default ledger), 12 fungsi (8 fungsi stok, 2 utilitas, 2 pencarian login), 2 view.
 
 ## Menjalankan Secara Lokal
 
 Langkah setup ada di [README root](../README.md). `pnpm db:migrate` menerapkan migrasi yang belum dijalankan dan menolak file yang berubah setelah diterapkan. Setiap file migrasi harus berisi satu blok `BEGIN; ... COMMIT;`.
 
-`pnpm db:test` menjalankan semua uji di database sementara. Output yang diharapkan: `T1 OK` sampai `T13 OK`, lalu `Uji race OK`.
+`pnpm db:test` menjalankan semua uji di database sementara. Output yang diharapkan: `T1 OK` sampai `T13 OK`, `A1 OK` sampai `A4 OK`, lalu `Uji race OK`.
 
 > Status verifikasi: semua migrasi, seed, dan kedua file uji lolos di PostgreSQL 14 (15 Des 2026).
 
-Jangan mengubah migrasi yang sudah dijalankan. Buat file baru `0009_...`.
+Jangan mengubah migrasi yang sudah dijalankan. Buat file baru dengan nomor berikutnya.
 
 ## Memperbarui Data Dictionary
 
@@ -84,7 +86,6 @@ CREATE ROLE app_worker LOGIN BYPASSRLS PASSWORD :'app_worker_password';
 GRANT USAGE ON SCHEMA public TO app_rw, app_worker;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw, app_worker;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app_rw, app_worker;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app_rw, app_worker;
 ```
 
 Di setiap request, API mengeset tenant **di dalam transaksi**:

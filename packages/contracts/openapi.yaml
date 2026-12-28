@@ -49,3 +49,23 @@ components:
         status: { type: string, enum: [ok, unavailable] }
         database: { $ref: '#/components/schemas/DependencyStatus' }
         redis: { $ref: '#/components/schemas/DependencyStatus' }
+    Problem:
+      description: Format error semua endpoint (RFC 7807, application/problem+json).
+      type: object
+      required: [type, title, status, code, instance, request_id]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        instance: { type: string }
+        request_id: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, code]
+            properties:
+              field: { type: string }
+              code: { type: string }
