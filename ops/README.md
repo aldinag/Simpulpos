@@ -1,6 +1,15 @@
-# Operasional Harian: Tim Agent dengan Approval Owner
+# Operasional Tim Agent
 
-Alur kerja harian berbasis Claude Code: satu **Orchestrator** (Technical Project Lead) membagikan konteks ke tiga **agent spesialis**, lalu menggabungkan hasilnya menjadi laporan untuk Owner. Tidak ada perubahan kode, database, atau desain final sebelum Owner membalas `APPROVE`.
+Rencana harian berbasis Claude Code: satu **Orchestrator** (Technical Project Lead) membagikan konteks ke tiga **agent spesialis**, lalu menggabungkan hasilnya menjadi laporan untuk Owner. Tidak ada perubahan kode, database, atau desain final sebelum Owner membalas `APPROVE`.
+
+## Dua cara kerja
+
+| Cara | Perintah | Persetujuan Owner |
+|---|---|---|
+| **Sprint otonom** | `/sprint` | Mandat sekali. Agent menulis kode sampai merge ke `dev` jika CI dan QA lolos. Lihat [aturannya](../.claude/skills/sprint/SKILL.md) dan [backlog](sprints/backlog.md) |
+| **Rencana harian** | `/daily-standup` | `APPROVE` setiap hari. Dijelaskan di bawah |
+
+`master`, rilis, biaya, akun, dan kredensial asli selalu butuh Owner di kedua cara.
 
 ## Komponen
 
