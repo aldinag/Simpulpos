@@ -134,8 +134,9 @@ it('user nonaktif dan bisnis yang ditangguhkan tidak bisa login atau memakai tok
 });
 
 it('mengunci email setelah 10 kali gagal, dari IP mana pun, termasuk percobaan paralel', async () => {
+  // Alamat unik per putaran: batas per IP bertahan 15 menit di Redis.
   const tries = await Promise.all(
-    Array.from({ length: 12 }, (_, i) => attempt(tenant.email, 'salah', `203.0.113.${i + 1}`)),
+    Array.from({ length: 12 }, (_, i) => attempt(tenant.email, 'salah', `${ip}${i}`)),
   );
   const statuses = tries.map((r) => r.status);
   expect(statuses.filter((s) => s === 401)).toHaveLength(10);
@@ -150,7 +151,7 @@ it('membatasi per IP hanya untuk login yang gagal', async () => {
   for (let i = 0; i < 12; i++) await login();
   await Promise.all(Array.from({ length: 10 }, () => attempt(`${randomUUID()}@uji.test`, 'salah')));
   expect((await attempt(tenant.email, tenant.password)).status).toBe(429);
-  expect((await attempt(tenant.email, tenant.password, '198.51.100.7')).status).toBe(200);
+  expect((await attempt(tenant.email, tenant.password, `${ip}a`)).status).toBe(200);
 });
 
 it('refresh memutar token, dan token lama yang dipakai ulang mencabut sesi', async () => {
