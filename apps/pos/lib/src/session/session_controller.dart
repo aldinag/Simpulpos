@@ -307,10 +307,10 @@ class SessionController extends Notifier<SessionState> {
         return PinLocked(wait);
       }
       if (cancelled()) return const PinCancelled();
-      // 503 berarti layanan login mati (misalnya Redis), bukan PIN ditolak.
-      // Toko tetap harus bisa berjualan. Status lain tidak pernah dianggap
-      // offline.
-      if (error.status == 503) {
+      // Layanan login mati (503) atau API di balik proxy mati (502, 504), bukan
+      // PIN ditolak. Toko tetap harus bisa berjualan. Status lain tidak pernah
+      // dianggap offline.
+      if (const {502, 503, 504}.contains(error.status)) {
         return _checkOffline(cashier, pin, cancelled, serverTrouble: true);
       }
       return PinServerError(error);

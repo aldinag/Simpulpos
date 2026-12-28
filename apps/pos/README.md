@@ -25,7 +25,7 @@ HTTP hanya diterima di build debug. Build profile dan rilis wajib memakai HTTPS.
 ## Login tanpa internet
 
 - Setelah login online, tablet membuat verifier PIN sendiri (Argon2id, 19 MiB, 2 putaran) dan menyimpannya di penyimpanan yang dikunci Android Keystore. PIN dan access token kasir tidak pernah disimpan.
-- Verifier dipakai jika server tidak terjangkau atau menjawab 503. Jawaban lain dari server, termasuk 401, 403, 429, dan 5xx selain 503, tidak pernah jatuh ke login offline.
+- Verifier dipakai jika server tidak terjangkau atau menjawab 502, 503, atau 504. Jawaban lain dari server, termasuk 401, 403, 429, dan 500, tidak pernah jatuh ke login offline.
 - Berlaku 7 hari sejak login online terakhir. Setelah 5 kali salah, atau jika jam tablet mundur lebih dari 5 menit dari waktu terakhir yang tercatat, kasir harus masuk saat online.
 - Aturannya ada di `lib/src/offline/offline_vault.dart`, dan alur sesinya di `lib/src/session/session_controller.dart`.
 

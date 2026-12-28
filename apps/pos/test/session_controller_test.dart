@@ -80,7 +80,7 @@ void main() {
     expect(result.serverTrouble, isFalse);
   });
 
-  test('hanya 503 yang memakai verifier, status lain tidak pernah', () async {
+  test('hanya 502, 503, dan 504 yang memakai verifier', () async {
     await enter(sitiPin);
     controller().switchCashier();
 
@@ -91,8 +91,6 @@ void main() {
       (404, 'NOT_FOUND'),
       (429, 'RATE_LIMITED'),
       (500, 'INTERNAL_ERROR'),
-      (502, 'UNKNOWN'),
-      (504, 'UNKNOWN'),
     ]) {
       h.server.overrides['auth/pin-login'] = () => problem(status, code);
       expect(
@@ -103,10 +101,12 @@ void main() {
       expect(state().session, isNull, reason: '$status');
     }
 
-    h.server.overrides['auth/pin-login'] = () =>
-        problem(503, 'SERVICE_UNAVAILABLE');
-    expect(await enter(sitiPin), isA<PinAccepted>());
-    expect(state().session!.isOffline, isTrue);
+    for (final status in [502, 503, 504]) {
+      h.server.overrides['auth/pin-login'] = () => problem(status, 'UNKNOWN');
+      expect(await enter(sitiPin), isA<PinAccepted>(), reason: '$status');
+      expect(state().session!.isOffline, isTrue, reason: '$status');
+      controller().switchCashier();
+    }
   });
 
   test('jawaban 200 yang rusak tidak jatuh ke login offline', () async {

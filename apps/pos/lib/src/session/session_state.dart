@@ -131,7 +131,7 @@ class PinOfflineDenied extends PinResult {
   const PinOfflineDenied(this.reason, {required this.serverTrouble});
   final OfflineDenial reason;
 
-  /// True jika server menjawab 503, bukan karena internet mati.
+  /// True jika server menjawab 502, 503, atau 504, bukan karena internet mati.
   final bool serverTrouble;
 }
 
