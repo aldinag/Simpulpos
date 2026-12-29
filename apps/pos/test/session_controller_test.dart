@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -203,6 +205,67 @@ void main() {
     expect(state().notice, SessionNotice.sessionEnded);
     expect(state().offlineReady, {'u-siti'});
   });
+
+  test(
+    'kasir yang dihapus saat bekerja offline keluar begitu online',
+    () async {
+      await enter(sitiPin);
+      controller().switchCashier();
+      h.server.down = true;
+      await enter(sitiPin);
+      expect(state().session!.isOffline, isTrue);
+
+      h.server.down = false;
+      h.server.cashiers = [budi];
+      await controller().refresh();
+      expect(state().session, isNull);
+      expect(state().notice, SessionNotice.cashierRemoved);
+      expect(state().offlineReady, isEmpty);
+    },
+  );
+
+  test('sesi offline berakhir setelah 12 jam walau tetap offline', () async {
+    await enter(sitiPin);
+    controller().switchCashier();
+    h.server.down = true;
+    await enter(sitiPin);
+    h.clock.advance(const Duration(hours: 11, minutes: 59));
+    await controller().refresh();
+    expect(state().session, isNotNull);
+    h.clock.advance(const Duration(minutes: 1));
+    await controller().refresh();
+    expect(state().session, isNull);
+    expect(state().notice, SessionNotice.sessionEnded);
+  });
+
+  test('login yang ditinggalkan dicabut dan tidak membuat verifier', () async {
+    controller().selectCashier(Cashier.fromJson(siti));
+    final pending = controller().submitPin(sitiPin);
+    controller().backToCashiers();
+    expect(await pending, isA<PinCancelled>());
+    await controller().enrollment;
+    await pumpEventQueue();
+    expect(state().session, isNull);
+    expect(h.server.to('auth/logout'), hasLength(1));
+    h.server.down = true;
+    expect(await enter(sitiPin), isA<PinOfflineDenied>());
+  });
+
+  test(
+    'perangkat dicabut saat verifier dibuat tidak menyisakan data',
+    () async {
+      h.hasher.gate = Completer();
+      controller().selectCashier(Cashier.fromJson(siti));
+      expect(await controller().submitPin(sitiPin), isA<PinAccepted>());
+      h.server.revoked = true;
+      await controller().refresh();
+      h.hasher.gate!.complete();
+      await controller().enrollment;
+      await pumpEventQueue();
+      expect(state().device, isNull);
+      expect(h.store.values, isEmpty);
+    },
+  );
 
   test('ganti kasir mengakhiri sesi di server', () async {
     await enter(sitiPin);

@@ -214,6 +214,30 @@ it('login akun lain di satu tab memindahkan tab lain ke akun itu dengan cache ba
   expect(first.getState().epoch).toBeGreaterThan(epoch);
 });
 
+it('pemulihan yang masih berjalan dibuang bila akun lain masuk di tab lain', async () => {
+  const second = openTab();
+  let release: (response: Response) => void = () => {};
+  routes['/auth/refresh'] = () => new Promise((resolve) => (release = resolve));
+  second.start();
+  await vi.waitFor(() => expect(count('/auth/refresh')).toBe(1));
+
+  const stale = release;
+  const first = openTab();
+  first.start();
+  await vi.waitFor(() => expect(count('/auth/refresh')).toBe(2));
+  routes['/auth/refresh'] = () => issued(jwt('u2', 2));
+  routes['/auth/login'] = () => issued(jwt('u2', 1));
+  await first.login('b@toko.id', 'x');
+  await vi.waitFor(() => expect(second.getState().status).toBe('signed-in'));
+  const state = second.getState();
+
+  stale(issued(jwt('u1', 1)));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(second.getState()).toBe(state);
+  await second.fetch(get('/devices'));
+  expect(calls.at(-1)!.authorization).toBe(`Bearer ${jwt('u2', 2)}`);
+});
+
 it.each<[string, Handler, unknown]>([
   ['401', () => problem(401, 'INVALID_CREDENTIALS'), { kind: 'wrong-credentials' }],
   [
