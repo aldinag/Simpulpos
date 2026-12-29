@@ -197,4 +197,42 @@ void main() {
       expect(await hasher.matches('4822', restored), isFalse);
     },
   );
+
+  group('daftar kasir datang saat verifier masih dibuat', () {
+    final sitiV2 = {...siti}..['pin_version'] = 'v2';
+
+    Future<void> enrollDuring(
+      Future<void> Function() action, {
+      Map<String, String>? user,
+    }) async {
+      final gate = h.hasher.gate = Completer();
+      final enrolling = vault.enroll(login(user ?? sitiV2), '9999');
+      await pumpEventQueue();
+      await action();
+      gate.complete();
+      await enrolling;
+      restart();
+    }
+
+    test('versi PIN sama: verifier tetap tersimpan', () async {
+      await enrollDuring(() => vault.retain({'u-siti': 'v2'}));
+      expect(await check('9999'), isA<OfflineAccepted>());
+    });
+
+    test('versi PIN berbeda: verifier tidak pernah tersimpan', () async {
+      await enrollDuring(() => vault.retain({'u-siti': 'v3'}));
+      expect(await check('9999'), denied(OfflineDenial.notEnrolled));
+    });
+
+    test('login ulang dengan PIN baru menang atas yang lama', () async {
+      late Future<void> newer;
+      await enrollDuring(() async {
+        newer = vault.enroll(login(sitiV2), '9999');
+        await vault.retain({'u-siti': 'v2'});
+      }, user: siti);
+      await newer;
+      restart();
+      expect(await check('9999'), isA<OfflineAccepted>());
+    });
+  });
 }

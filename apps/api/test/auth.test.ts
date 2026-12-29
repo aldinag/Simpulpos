@@ -198,6 +198,16 @@ it('jawaban refresh yang hilang bisa diulang dan tetap berlaku setelah masa jeda
   expect((await refresh(retried)).status).toBe(200);
 });
 
+it('masa jeda hanya untuk token tepat sebelumnya, bukan token dua putaran lalu', async () => {
+  const { cookie: first } = await login();
+  const second = cookieOf(await refresh(first))!;
+  const third = cookieOf(await refresh(second))!;
+  expect(new Set([first, second, third]).size).toBe(3);
+  expect(cookieOf(await refresh(second))).toBe(third);
+  expect((await refresh(first)).status).toBe(401);
+  expect((await refresh(third)).status).toBe(401);
+});
+
 it('email berisi karakter kontrol ditolak sebagai data tidak valid', async () => {
   expect((await attempt('a\u0000b@uji.test', 'x')).status).toBe(400);
 });
