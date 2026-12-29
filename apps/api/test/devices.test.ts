@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Schemas } from '@simpul/contracts';
 import { decodeJwt } from 'jose';
@@ -648,6 +649,100 @@ it('kasir yang dinonaktifkan atau kehilangan perannya langsung ditolak', async (
   const second = await addCashier('Kedua');
   await sql('DELETE FROM user_roles WHERE user_id = $1', [second]);
   await expectProblem(await pinLogin(deviceToken, second), 401, 'INVALID_PIN');
+});
+
+// ---------------------------------------------------------------- balapan dan batas sesi
+
+it('login dengan PIN lama yang berlangsung saat PIN diganti tidak meninggalkan sesi', async () => {
+  const devices = await Promise.all([pair(), pair(), pair()]);
+  const cashier = await addCashier();
+  // Login dimulai bertahap, supaya penggantian PIN jatuh di titik yang berbeda-beda.
+  const logins = devices.flatMap((device, d) =>
+    [0, 1].map(async (n) => {
+      await sleep((d * 2 + n) * 8);
+      return pinLogin(device.device_token, cashier);
+    }),
+  );
+  const [changed, ...results] = await Promise.all([setPin(cashier, '777777'), ...logins]);
+  expect(changed.status).toBe(204);
+  for (const res of results) expect([200, 401]).toContain(res.status);
+
+  const active = await sql(
+    'SELECT 1 FROM auth_sessions WHERE device_id IS NOT NULL AND revoked_at IS NULL',
+  );
+  expect(active.rowCount).toBe(0);
+});
+
+it('login yang menunggu pencabutan perangkat selesai dijawab DEVICE_REVOKED', async () => {
+  const { device, device_token: deviceToken } = await pair();
+  const cashiers = [await addCashier('Ani'), await addCashier('Budi')];
+  let logins!: Promise<Response[]>;
+  await db.withTenant(t.id, async (tx) => {
+    await tx.query("UPDATE devices SET status = 'revoked' WHERE id = $1", [device.id]);
+    // Pencabutan belum ter-commit, jadi keduanya masih lolos pemeriksaan token.
+    logins = Promise.all(cashiers.map((cashier) => pinLogin(deviceToken, cashier)));
+    await sleep(500);
+  });
+  for (const res of await logins) await expectProblem(res, 401, 'DEVICE_REVOKED');
+  const sessions = await sql('SELECT 1 FROM auth_sessions WHERE device_id IS NOT NULL');
+  expect(sessions.rowCount).toBe(0);
+});
+
+it('kode tidak bisa dibuat saat pengarsipan outletnya belum selesai', async () => {
+  let creating!: Promise<Response>;
+  await db.withTenant(t.id, async (tx) => {
+    await tx.query('UPDATE outlets SET archived_at = now() WHERE id = $1', [t.outletA]);
+    creating = createCode();
+    await sleep(300);
+  });
+  await expectProblem(await creating, 404, 'NOT_FOUND');
+  expect((await sql('SELECT 1 FROM device_pairing_codes')).rowCount).toBe(0);
+});
+
+it('alamat palsu di X-Forwarded-For tidak membuka jatah pairing baru', async () => {
+  for (let i = 0; i < 10; i++) {
+    expect((await register('AAAAAAAA', `${randomIp()}, ${ip}`)).status).toBe(400);
+  }
+  expect((await register('AAAAAAAA', `${randomIp()}, ${ip}`)).status).toBe(429);
+});
+
+it('sesi kasir dengan izin back office tetap terbatas di outlet perangkatnya', async () => {
+  const inA = await pair(t.outletA);
+  const inB = await pair(t.outletB);
+  const manager = await addUser('Manajer', ['*'], null);
+  await setPin(manager);
+  const { access_token: token } = await cashierLogin(inA.device_token, manager);
+
+  const list = await json<Schemas['DeviceList']>(await call('GET', '/devices', token));
+  expect(list.data.map((d) => d.id)).toEqual([inA.device.id]);
+  await expectProblem(await createCode(t.outletB, token), 403, 'FORBIDDEN');
+  const revokeB = await call('POST', `/devices/${inB.device.id}/revoke`, token);
+  await expectProblem(revokeB, 403, 'FORBIDDEN');
+
+  // Token kasir bukan refresh token, dan keluar hanya mengakhiri sesinya sendiri.
+  const refresh = await fetch(`${base}/auth/refresh`, {
+    method: 'POST',
+    headers: { origin: env.CORS_ORIGIN, cookie: `simpul_refresh=${token}` },
+  });
+  expect(refresh.status).toBe(401);
+  const elsewhere = await cashierLogin(inB.device_token, manager);
+  expect((await call('POST', '/auth/logout', token)).status).toBe(204);
+  expect((await me(token)).status).toBe(401);
+  expect((await me(elsewhere.access_token)).status).toBe(200);
+});
+
+it('peran yang dicabut dan bisnis yang ditangguhkan berlaku di sesi kasir yang berjalan', async () => {
+  const { device_token: deviceToken } = await pair();
+  const manager = await addUser('Manajer', ['pos.sell', 'device.manage'], t.outletA);
+  await setPin(manager);
+  const { access_token: token } = await cashierLogin(deviceToken, manager);
+  expect((await call('GET', '/devices', token)).status).toBe(200);
+
+  await sql('DELETE FROM user_roles WHERE user_id = $1', [manager]);
+  await expectProblem(await call('GET', '/devices', token), 403, 'FORBIDDEN');
+
+  await sql("UPDATE tenants SET status = 'suspended'");
+  await expectProblem(await me(token), 401, 'UNAUTHENTICATED');
 });
 
 // ---------------------------------------------------------------- audit dan seed
