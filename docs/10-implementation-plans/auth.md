@@ -50,13 +50,13 @@
 | Password dan PIN | Argon2id dari `node:crypto`, tanpa dependensi native. Disimpan dalam format PHC agar parameter bisa dinaikkan |
 | Access token | JWT HS256 lewat `jose`: 15 menit untuk back office, 12 jam untuk kasir. Isi: `sub`, `tid`, `sid`, `oid`, `did`, `exp` |
 | Refresh dan device token | `<tenant_id>.<id sesi/perangkat>.<256-bit acak>`, disimpan sebagai SHA-256. ID tenant di depan membuat pencariannya tetap di bawah RLS |
-| Rotasi refresh token | Diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya. Jeda 10 detik mencegah dua tab saling mengeluarkan |
+| Rotasi refresh token | Diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya. Dalam 10 detik itu, token pengganti yang sama dikirim ulang, sehingga dua tab tidak saling mengeluarkan dan jawaban yang hilang di jaringan bisa diulang |
 | Cookie | `HttpOnly`, `Secure`, `SameSite=Strict`, path `/api/v1/auth`, dan pemeriksaan header `Origin`. Back office dan API harus berada di domain induk yang sama |
 | Access token di browser | Hanya di memori, tidak di `localStorage` |
 | Pencabutan | Status user, sesi, dan perangkat diperiksa di setiap request, jadi berlaku seketika |
 | Percobaan gagal | Password: 10 kali per 15 menit per email dan per IP. PIN: 5 kali per kasir per perangkat, lalu terkunci 5 menit. Pairing: 10 kali per 15 menit per IP. Jika Redis mati, login ditolak dengan 503 |
 | Pesan gagal | Sama untuk email yang tidak terdaftar dan password salah, dengan waktu respons yang setara |
-| PIN offline | Tablet membuat verifier sendiri setelah login online dan menyimpannya di Android Keystore. Hash dari server tidak pernah dikirim. Setelah 5 kali salah, kasir wajib online |
+| PIN offline | Tablet membuat verifier sendiri setelah login online dan menyimpannya di Android Keystore. Hash dari server tidak pernah dikirim, hanya versi PIN-nya, supaya verifier lama dibuang begitu tablet online setelah PIN diganti. Setelah 5 kali salah, kasir wajib online |
 | Audit | Login berhasil dan gagal, pairing, pencabutan, dan ubah PIN dicatat di `audit_logs` tanpa menyimpan rahasia |
 
 PIN 4–6 digit tetap lemah jika tablet dicuri dan Keystore-nya berhasil dibongkar. Pencabutan perangkat adalah perlindungan utamanya.
@@ -69,10 +69,10 @@ Setiap tahap adalah satu PR ke `dev` dengan CI lolos.
 |---|---|---|
 | 1 ✅ | **Fondasi:** migrasi 0009, hashing, token, format error RFC 7807, validasi input | Uji SQL membuktikan fungsi pencarian tidak membocorkan kolom lain |
 | 2 ✅ | **Back office API:** login, refresh, logout, `/me`, guard `@RequirePermission`, CLI `tenant:create`, password dev di seed | Request tanpa izin ditolak dan data tenant lain tidak terlihat |
-| 3 | **Perangkat:** kode pairing, register, daftar, ubah, cabut | Kode hanya bisa dipakai sekali, juga saat dua tablet memakainya bersamaan |
-| 4 | **PIN:** `PUT /users/{id}/pin`, daftar kasir, `pin-login` | Penguncian berlaku dan kasir outlet lain ditolak |
-| 5 | **UI back office:** halaman login, perlindungan rute, halaman Perangkat | Owner bisa pairing dan mencabut tablet lewat browser |
-| 6 | **UI POS:** pairing, pilih kasir, keypad PIN, login offline | Berjalan di APK debug, termasuk dalam mode pesawat |
+| 3 ✅ | **Perangkat:** kode pairing, register, daftar, ubah, cabut | Kode hanya bisa dipakai sekali, juga saat dua tablet memakainya bersamaan |
+| 4 ✅ | **PIN:** `PUT /users/{id}/pin`, daftar kasir, `pin-login` | Penguncian berlaku dan kasir outlet lain ditolak |
+| 5 ✅ | **UI back office:** halaman login, perlindungan rute, halaman Perangkat | Owner bisa pairing dan mencabut tablet lewat browser |
+| 6 ✅ | **UI POS:** pairing, pilih kasir, keypad PIN, login offline | Berjalan di APK debug, termasuk dalam mode pesawat |
 
 Tahap 5 dan 6 bisa dikerjakan bersamaan. Kontrak di `packages/contracts/openapi.yaml` dan `api-spec.md` diperbarui di tahap yang mengubahnya.
 

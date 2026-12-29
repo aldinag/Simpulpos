@@ -27,9 +27,11 @@ API mengeset `app.tenant_id` dari klaim `tid` di setiap transaksi database. Izin
 
 Device token hanya diterima di endpoint berizin `device_token`, dan access token ditolak di sana. Token yang salah, perangkat yang dicabut, atau bisnis yang tidak aktif dijawab `401 DEVICE_REVOKED`: tablet kembali ke layar pairing. Satu perangkat hanya punya satu sesi kasir aktif, jadi login PIN berikutnya mencabut yang sebelumnya.
 
-Batas percobaan gagal: pairing 10 kali per 15 menit per IP. PIN 5 kali per kasir per perangkat, lalu terkunci 5 menit. Keduanya dijawab `429` dengan `Retry-After`.
+Batas percobaan gagal: pairing 10 kali per 15 menit per IP. PIN 5 kali per kasir per perangkat, lalu terkunci 5 menit. Keduanya dijawab `429` dengan `Retry-After`. Alamat IPv6 dihitung per blok /64.
 
-Refresh token diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya. `POST /auth/refresh` mewajibkan header `Origin` back office.
+Jika PostgreSQL atau Redis tidak terjangkau, jawabannya `503 SERVICE_UNAVAILABLE`, dan POS beralih ke login offline. `pin_version` di daftar kasir berubah setiap PIN diatur ulang, lalu tablet membuang verifier offline yang lama.
+
+Refresh token diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya; dalam 10 detik itu token penggantinya dikirim ulang. `POST /auth/refresh` mewajibkan header `Origin` back office.
 
 ### 1.2 Header Standar
 
