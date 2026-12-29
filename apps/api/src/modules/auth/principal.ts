@@ -4,6 +4,15 @@ export interface Grant {
   permissions: string[];
 }
 
+/** Perangkat POS yang memanggil dengan device token. */
+export interface DeviceContext {
+  id: string;
+  tenantId: string;
+  name: string;
+  receiptPrefix: string;
+  outlet: { id: string; code: string; name: string };
+}
+
 /** Pengguna yang sedang login. Dibaca dari database di setiap request. */
 export class Principal {
   constructor(
@@ -26,6 +35,13 @@ export class Principal {
       (grant) =>
         (grant.outletId === null || grant.outletId === outletId) &&
         (grant.permissions.includes('*') || grant.permissions.includes(permission)),
+    );
+  }
+
+  /** Punya izin ini di semua outlet atau di salah satunya. Outletnya tetap harus diperiksa. */
+  canSomewhere(permission: string): boolean {
+    return (
+      this.can(permission) || this.grants.some((grant) => this.can(permission, grant.outletId))
     );
   }
 }

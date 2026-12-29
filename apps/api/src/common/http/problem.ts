@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Schemas } from '@simpul/contracts';
 import type { Request, Response } from 'express';
+import { DatabaseUnavailableError } from '../database.js';
 
 type Problem = Schemas['Problem'];
 
@@ -32,12 +33,18 @@ const HTTP_PROBLEMS: Record<number, [code: string, title: string]> = {
   413: ['PAYLOAD_TOO_LARGE', 'Data terlalu besar'],
 };
 
+export const forbidden = () => new ProblemException(403, 'FORBIDDEN', 'Tidak punya izin');
+export const notFound = () => new ProblemException(404, 'NOT_FOUND', 'Tidak ditemukan');
+
 function toProblem(error: unknown): ProblemException {
   if (error instanceof ProblemException) return error;
   if (error instanceof HttpException && error.getStatus() < 500) {
     const status = error.getStatus();
     const [code, title] = HTTP_PROBLEMS[status] ?? ['REQUEST_FAILED', 'Permintaan ditolak'];
     return new ProblemException(status, code, title);
+  }
+  if (error instanceof DatabaseUnavailableError) {
+    return new ProblemException(503, 'SERVICE_UNAVAILABLE', 'Layanan sedang tidak tersedia');
   }
   return new ProblemException(500, 'INTERNAL_ERROR', 'Terjadi kesalahan di server');
 }

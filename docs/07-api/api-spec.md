@@ -25,7 +25,13 @@ Dokumen terkait: [Contoh alur detail](examples.md) · [Event realtime](realtime-
 Klaim JWT: `sub` (user), `tid` (tenant), `sid` (sesi), `oid` (outlet, opsional), `did` (device, opsional), `exp`.
 API mengeset `app.tenant_id` dari klaim `tid` di setiap transaksi database. Izin tidak disimpan di token: izin, status user, sesi, dan perangkat dibaca dari database di setiap request, sehingga pencabutan berlaku seketika. Klien membaca izin dari `GET /me`.
 
-Refresh token diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya. `POST /auth/refresh` mewajibkan header `Origin` back office.
+Device token hanya diterima di endpoint berizin `device_token`, dan access token ditolak di sana. Token yang salah, perangkat yang dicabut, atau bisnis yang tidak aktif dijawab `401 DEVICE_REVOKED`: tablet kembali ke layar pairing. Satu perangkat hanya punya satu sesi kasir aktif, jadi login PIN berikutnya mencabut yang sebelumnya.
+
+Batas percobaan gagal: pairing 10 kali per 15 menit per IP. PIN 5 kali per kasir per perangkat, lalu terkunci 5 menit. Keduanya dijawab `429` dengan `Retry-After`. Alamat IPv6 dihitung per blok /64.
+
+Jika PostgreSQL atau Redis tidak terjangkau, jawabannya `503 SERVICE_UNAVAILABLE`, dan POS beralih ke login offline. `pin_version` di daftar kasir berubah setiap PIN diatur ulang, lalu tablet membuang verifier offline yang lama.
+
+Refresh token diganti setiap dipakai. Token lama yang dipakai lagi setelah 10 detik mencabut sesinya; dalam 10 detik itu token penggantinya dikirim ulang. `POST /auth/refresh` mewajibkan header `Origin` back office.
 
 ### 1.2 Header Standar
 
@@ -75,8 +81,8 @@ GET /orders?limit=50&cursor=eyJjIjoiMjAyNi0xMi0xNVQwODowMDowMFoiLCJpZCI6Ii4uLiJ9
 
 | HTTP | `code` (contoh) | Kapan |
 |---|---|---|
-| 400 | `VALIDATION_FAILED` | Body tidak valid |
-| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS` | `TOKEN_EXPIRED`: panggil `/auth/refresh` |
+| 400 | `VALIDATION_FAILED`, `PAIRING_CODE_INVALID` | Body tidak valid. Kode pairing yang salah, kedaluwarsa, dan sudah dipakai tidak dibedakan |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_PIN`, `DEVICE_REVOKED` | `TOKEN_EXPIRED`: panggil `/auth/refresh`. `INVALID_PIN` juga untuk kasir yang tidak berhak di outlet itu |
 | 403 | `FORBIDDEN`, `OVERRIDE_REQUIRED` | Butuh PIN supervisor |
 | 404 | `NOT_FOUND` | |
 | 409 | `INSUFFICIENT_STOCK`, `IDEMPOTENCY_CONFLICT`, `SHIFT_ALREADY_OPEN`, `INVALID_STATE_TRANSITION` | |
@@ -109,11 +115,12 @@ Kolom **Izin** merujuk ke `roles.permissions`. Kolom **Fase** mengikuti [roadmap
 | POST | `/auth/login` | publik | Login back office | MVP |
 | POST | `/auth/refresh` | publik (refresh cookie) | | MVP |
 | POST | `/auth/logout` | login | | MVP |
-| POST | `/auth/pin-login` | device_token | Login kasir di POS | MVP |
+| POST | `/auth/pin-login` | device_token | Login kasir di POS, sesi 12 jam | MVP |
 | POST | `/auth/pin-verify` | device_token | PIN supervisor, mengembalikan `override_token` | Fase 2 |
-| POST | `/devices/pairing-codes` | `device.manage` | Buat kode pairing 6 digit (berlaku 10 menit) | MVP |
+| POST | `/devices/pairing-codes` | `device.manage` | Buat kode pairing 8 karakter, sekali pakai, berlaku 10 menit. Prefiks struk dipilih server dan tidak pernah dipakai ulang di outlet yang sama | MVP |
 | POST | `/devices/register` | kode pairing | Daftarkan tablet, mengembalikan `device_token` | MVP |
-| GET | `/devices` · PATCH `/devices/{id}` · POST `/devices/{id}/revoke` | `device.manage` | | MVP |
+| GET | `/devices` · PATCH `/devices/{id}` · POST `/devices/{id}/revoke` | `device.manage` | Izin per outlet hanya berlaku untuk perangkat outlet itu, dan daftar hanya memuat outlet yang diizinkan. Pencabutan berlaku seketika dan aman diulang | MVP |
+| GET | `/devices/me/cashiers` | device_token | Identitas perangkat dan kasir yang boleh login di outletnya | MVP |
 | GET | `/me` | login | Profil, izin, outlet | MVP |
 
 ### 2.2 Organisasi & Pengguna
@@ -124,7 +131,7 @@ Kolom **Izin** merujuk ke `roles.permissions`. Kolom **Fase** mengikuti [roadmap
 | GET/PATCH | `/outlets/{id}` | `outlet.manage` | MVP |
 | GET/POST | `/outlets/{id}/locations` | `outlet.manage` | MVP |
 | GET/POST | `/users` · PATCH `/users/{id}` | `user.manage` | MVP |
-| PUT | `/users/{id}/pin` | `user.manage` | MVP |
+| PUT | `/users/{id}/pin` | `user.manage` di semua outlet, lewat back office. Mencabut sesi kasir user itu | MVP |
 | GET/POST/PATCH | `/roles`, `/roles/{id}` | `user.manage` | MVP |
 | GET | `/audit-logs` | `audit.read` | Fase 2 |
 

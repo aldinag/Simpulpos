@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createTenant, resetPassword } from '../src/cli/tenant.js';
 import { AccessTokens } from '../src/common/crypto/access-token.js';
-import { Database } from '../src/common/database.js';
+import { Database, DatabaseUnavailableError } from '../src/common/database.js';
 import { apiEnvSchema, loadEnv } from '../src/common/env.js';
 import { RedisClient } from '../src/common/redis.js';
 import { SYSTEM_ROLES } from '../src/modules/auth/index.js';
@@ -31,9 +31,14 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-beforeEach(async () => {
+/** /64 yang berbeda setiap kali. Diawali `a` karena PostgreSQL membuang nol di depan. */
+const randomIp = () => {
   const bytes = randomUUID().replaceAll('-', '');
-  ip = `2001:db8:${bytes.slice(0, 4)}:${bytes.slice(4, 8)}::1`;
+  return `2001:db8:a${bytes.slice(0, 3)}:a${bytes.slice(3, 6)}::1`;
+};
+
+beforeEach(async () => {
+  ip = randomIp();
   // Bisnis baru per uji: tidak bergantung urutan dan sekaligus menguji CLI-nya.
   const email = `owner-${randomUUID()}@uji.test`;
   const created = await createTenant(db, {
@@ -134,7 +139,7 @@ it('user nonaktif dan bisnis yang ditangguhkan tidak bisa login atau memakai tok
 
 it('mengunci email setelah 10 kali gagal, dari IP mana pun, termasuk percobaan paralel', async () => {
   const tries = await Promise.all(
-    Array.from({ length: 12 }, (_, i) => attempt(tenant.email, 'salah', `203.0.113.${i + 1}`)),
+    Array.from({ length: 12 }, () => attempt(tenant.email, 'salah', randomIp())),
   );
   const statuses = tries.map((r) => r.status);
   expect(statuses.filter((s) => s === 401)).toHaveLength(10);
@@ -149,7 +154,7 @@ it('membatasi per IP hanya untuk login yang gagal', async () => {
   for (let i = 0; i < 12; i++) await login();
   await Promise.all(Array.from({ length: 10 }, () => attempt(`${randomUUID()}@uji.test`, 'salah')));
   expect((await attempt(tenant.email, tenant.password)).status).toBe(429);
-  expect((await attempt(tenant.email, tenant.password, '198.51.100.7')).status).toBe(200);
+  expect((await attempt(tenant.email, tenant.password, randomIp())).status).toBe(200);
 });
 
 it('refresh memutar token, dan token lama yang dipakai ulang mencabut sesi', async () => {
@@ -179,9 +184,32 @@ it('dua tab yang me-refresh bersamaan sama-sama berhasil', async () => {
   const { cookie } = await login();
   const results = await Promise.all([refresh(cookie), refresh(cookie)]);
   expect(results.map((r) => r.status)).toEqual([200, 200]);
-  const cookies = results.map(cookieOf).filter(Boolean);
-  expect(cookies).toHaveLength(1);
-  expect((await refresh(cookies[0]!)).status).toBe(200);
+  const [first, second] = results.map(cookieOf);
+  expect(first).toBeTruthy();
+  expect(second).toBe(first);
+  expect((await refresh(first!)).status).toBe(200);
+});
+
+it('jawaban refresh yang hilang bisa diulang dan tetap berlaku setelah masa jeda', async () => {
+  const { cookie } = await login();
+  await refresh(cookie); // jawabannya tidak sampai: browser tetap memegang cookie lama
+  const retried = cookieOf(await refresh(cookie))!;
+  await sql("UPDATE auth_sessions SET rotated_at = rotated_at - interval '11 seconds'");
+  expect((await refresh(retried)).status).toBe(200);
+});
+
+it('masa jeda hanya untuk token tepat sebelumnya, bukan token dua putaran lalu', async () => {
+  const { cookie: first } = await login();
+  const second = cookieOf(await refresh(first))!;
+  const third = cookieOf(await refresh(second))!;
+  expect(new Set([first, second, third]).size).toBe(3);
+  expect(cookieOf(await refresh(second))).toBe(third);
+  expect((await refresh(first)).status).toBe(401);
+  expect((await refresh(third)).status).toBe(401);
+});
+
+it('email berisi karakter kontrol ditolak sebagai data tidak valid', async () => {
+  expect((await attempt('a\u0000b@uji.test', 'x')).status).toBe(400);
 });
 
 it('refresh menolak origin lain, tanpa origin, tanpa cookie, dan sesi kedaluwarsa', async () => {
@@ -216,6 +244,7 @@ it('hanya endpoint yang terdaftar publik yang bisa diakses tanpa token', async (
   const publicRoutes = [
     'POST /auth/login',
     'POST /auth/refresh',
+    'POST /devices/register',
     'GET /health/live',
     'GET /health/ready',
   ];
@@ -230,7 +259,16 @@ it('hanya endpoint yang terdaftar publik yang bisa diakses tanpa token', async (
         )
       : [],
   );
-  expect(routes).toEqual(expect.arrayContaining([...publicRoutes, 'GET /me']));
+  expect(routes).toEqual(
+    expect.arrayContaining([
+      ...publicRoutes,
+      'GET /me',
+      'GET /devices',
+      'GET /devices/me/cashiers',
+      'POST /auth/pin-login',
+      'PUT /users/:id/pin',
+    ]),
+  );
   for (const route of routes.filter((r) => !publicRoutes.includes(r))) {
     const [method, path] = route.split(' ') as [string, string];
     expect((await call(method, path)).status, route).toBe(401);
@@ -270,4 +308,21 @@ it('menolak login dengan 503 saat Redis tidak bisa dihubungi', async () => {
   const res = await attempt(tenant.email, tenant.password);
   expect(res.status).toBe(503);
   await app.get(RedisClient).client.connect();
+});
+
+it('koneksi database yang putus di tengah transaksi tidak mematikan proses', async () => {
+  // Tanpa penanganan, error ini tidak tertangkap dan vitest menggagalkan seluruh proses uji.
+  const kill = 'SELECT pg_terminate_backend(pg_backend_pid())';
+  await expect(db.withTenant(tenant.tenantId, (tx) => tx.query(kill))).rejects.toThrow(
+    DatabaseUnavailableError,
+  );
+  await expect(
+    db.withTenant(tenant.tenantId, async (tx) => {
+      const { rows } = await tx.query('SELECT pg_backend_pid() AS pid');
+      await db.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+      await new Promise((resolve) => setTimeout(resolve, 200)); // putus saat transaksi diam
+      await tx.query('SELECT 1');
+    }),
+  ).rejects.toThrow(DatabaseUnavailableError);
+  expect((await login()).token).toBeTruthy();
 });

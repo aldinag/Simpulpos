@@ -1,16 +1,15 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-void main() => runApp(const SimpulPosApp());
+import 'src/config.dart';
+import 'src/ui/app.dart';
 
-class SimpulPosApp extends StatelessWidget {
-  const SimpulPosApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Simpul POS',
-      theme: ThemeData(colorSchemeSeed: Colors.teal),
-      home: const Scaffold(body: Center(child: Text('Simpul POS'))),
-    );
+void main() {
+  try {
+    apiUrlFromEnvironment();
+  } on ConfigException catch (error) {
+    runApp(ConfigErrorApp(message: error.message));
+    return;
   }
+  runApp(const ProviderScope(child: SimpulPosApp()));
 }

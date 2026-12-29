@@ -14,7 +14,7 @@ import type { Schemas } from '@simpul/contracts';
 import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
 import { ProblemException } from '../../common/http/problem.js';
-import { validate } from '../../common/http/validate.js';
+import { textSchema, validate } from '../../common/http/validate.js';
 import { AUTH_OPTIONS, type AuthOptions } from './auth.options.js';
 import { AuthService } from './auth.service.js';
 import { CurrentPrincipal, Public } from './decorators.js';
@@ -24,7 +24,7 @@ import { REFRESH_TTL_SECONDS } from './session.service.js';
 const REFRESH_COOKIE = 'simpul_refresh';
 
 const loginSchema = z.object({
-  email: z.string().trim().min(3).max(254),
+  email: textSchema(3, 254),
   password: z.string().min(1).max(200),
 });
 
@@ -93,12 +93,10 @@ export class AuthController {
   }
 
   private respond(res: Response, issued: Awaited<ReturnType<AuthService['login']>>) {
-    if (issued.refreshToken) {
-      res.cookie(REFRESH_COOKIE, issued.refreshToken, {
-        ...this.cookie,
-        maxAge: REFRESH_TTL_SECONDS * 1000,
-      });
-    }
+    res.cookie(REFRESH_COOKIE, issued.refreshToken, {
+      ...this.cookie,
+      maxAge: REFRESH_TTL_SECONDS * 1000,
+    });
     return issued.body;
   }
 }
