@@ -270,3 +270,22 @@ it('login ulang akun yang sama di satu tab memperbarui token tab lain', async ()
   expect((await second.fetch(get('/devices'))).status).toBe(200);
   expect(second.getState().status).toBe('signed-in');
 });
+
+it('refresh dengan cookie lama tidak mengeluarkan tab saat akun yang sama login ulang', async () => {
+  const first = await signedInTab();
+  const second = await signedInTab();
+  let failOld!: () => void;
+  routes['/auth/refresh'] = () =>
+    new Promise((resolve) => {
+      failOld = () => resolve(problem(401, 'UNAUTHENTICATED'));
+    });
+  routes['/devices'] = () => problem(401, 'TOKEN_EXPIRED');
+  const pending = second.fetch(get('/devices')).catch((error: unknown) => error);
+  await vi.waitFor(() => expect(failOld).toBeTypeOf('function'));
+
+  routes['/auth/login'] = routes['/auth/refresh'] = () => issued(jwt('u1', 50));
+  await first.login('a@toko.id', 'x');
+  failOld();
+  expect(await pending).toBeInstanceOf(SessionGoneError);
+  await vi.waitFor(() => expect(second.getState().status).toBe('signed-in'));
+});

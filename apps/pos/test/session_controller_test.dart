@@ -334,4 +334,21 @@ void main() {
       expect(state().device, isNull);
     },
   );
+
+  test(
+    'daftar kasir yang lebih lama dari login tidak membuang verifier',
+    () async {
+      final hold = h.server.holdCashiers = Completer();
+      final poll = controller().refresh();
+      await pumpEventQueue();
+      h.server.pin = '9999';
+      expect(await enter('9999'), isA<PinAccepted>());
+      hold.complete();
+      await poll;
+      h.server.holdCashiers = null;
+      controller().switchCashier();
+      h.server.down = true;
+      expect(await enter('9999'), isA<PinAccepted>());
+    },
+  );
 }

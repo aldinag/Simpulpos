@@ -57,6 +57,9 @@ class SessionController extends Notifier<SessionState> {
   Timer? _poll;
   Timer? _expiry;
 
+  /// Jumlah login online, untuk mengenali daftar kasir yang diminta sebelumnya.
+  int _logins = 0;
+
   /// Tetap berlaku saat kasir keluar masuk layar PIN.
   final _lockedUntil = <String, DateTime>{};
 
@@ -186,8 +189,11 @@ class SessionController extends Notifier<SessionState> {
     state = state.copyWith(refreshing: true);
     try {
       await _guardStorage(_vault.observeClock);
+      final logins = _logins;
       final result = await _api.cashiers(token);
       if (_token != token || !ref.mounted) return;
+      // Daftar ini bisa memuat versi PIN yang lebih lama dari login barusan.
+      if (_logins != logins) return;
       await _applyCashiers(token, result);
       await _checkSession(token);
     } on ApiFailure catch (failure) {
@@ -324,6 +330,7 @@ class SessionController extends Notifier<SessionState> {
       return PinServerError(error);
     }
 
+    _logins++;
     if (cancelled()) {
       unawaited(_logout(login.accessToken));
       return const PinCancelled();

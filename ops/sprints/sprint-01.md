@@ -2,9 +2,9 @@
 
 | Atribut | Nilai |
 |---|---|
-| Mulai / selesai | 2026-12-28 / – |
-| Status | Berjalan |
-| PR | – |
+| Mulai / selesai | 2026-12-28 / 2026-12-29 |
+| Status | Selesai |
+| PR | [aldinag/Simpulpos#5](https://github.com/aldinag/Simpulpos/pull/5) |
 
 **Tujuan:** Owner menghubungkan tablet lewat back office, dan kasir masuk dengan PIN di tablet itu, termasuk saat internet mati.
 
@@ -18,7 +18,7 @@ Acuan: [rencana auth](../../docs/10-implementation-plans/auth.md) tahap 3–6. K
 | BE-2 | Backend | Atur PIN, daftar kasir, login PIN | `apps/api`, `database` | Setelah 5 kali salah, kasir terkunci di perangkat itu. Kasir outlet lain ditolak | Selesai |
 | FE-1 | Frontend | Login, kerangka menu, dan halaman Perangkat di back office | `apps/backoffice` | Sesi bertahan setelah halaman dimuat ulang tanpa menyimpan token di penyimpanan browser | Selesai |
 | FE-2 | Frontend | Pairing, pilih kasir, PIN, dan login offline di POS | `apps/pos` | Kasir yang pernah login online bisa masuk tanpa internet selama 7 hari | Selesai |
-| QA-1 | QA | Uji hasil gabungan | berkas uji | Tidak ada temuan P0 atau P1 yang terbuka | Menunggu |
+| QA-1 | QA | Uji hasil gabungan | berkas uji | Tidak ada temuan P0 atau P1 yang terbuka | Selesai |
 
 ## Keputusan teknis
 
@@ -46,6 +46,11 @@ Acuan: [rencana auth](../../docs/10-implementation-plans/auth.md) tahap 3–6. K
 | 11 | P2 | Sesi offline yang dimulai menjelang hari ke-7 tetap berjalan sampai 12 jam | Terbuka, butuh keputusan Owner |
 | 12 | P2 | Batas 7 hari bisa diulur dengan memundurkan jam selagi aplikasi tertutup | Risiko diterima: tablet offline tidak punya jam tepercaya |
 | 13 | P2 | Tablet di outlet yang diarsipkan tetap bisa dipakai | Ditunda ke Sprint 2, bersama fitur arsip outlet |
+| 14 | P1 | Koneksi database yang putus di tengah transaksi mematikan proses API (putaran 2) | Diperbaiki |
+| 15 | P2 | Refresh lama yang masih berjalan mengeluarkan tab saat akun yang sama login ulang | Diperbaiki |
+| 16 | P2 | Daftar kasir yang lebih lama dari login menghapus verifier baru | Diperbaiki |
+| 17 | P2 | Sebagian galat DNS dan jaringan ke database masih dijawab 500 | Diperbaiki |
+| 18 | P2 | Jawaban refresh yang datang sangat terlambat bisa menimpa cookie baru, lalu Owner harus login lagi | Risiko diterima: butuh urutan kejadian yang jarang |
 
 ## Untuk sprint berikutnya
 

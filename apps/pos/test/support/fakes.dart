@@ -75,6 +75,9 @@ class FakeServer {
   bool down = false;
   bool revoked = false;
   bool sessionValid = true;
+
+  /// Menahan jawaban daftar kasir yang isinya sudah disusun.
+  Completer<void>? holdCashiers;
   String pin = sitiPin;
   List<Map<String, String>> cashiers = [siti, budi];
 
@@ -106,11 +109,13 @@ class FakeServer {
         if (revoked || auth != 'Bearer device-secret') {
           return problem(401, 'DEVICE_REVOKED');
         }
-        return json(200, {
+        final list = json(200, {
           'device': _device,
           'outlet': _outlet,
           'cashiers': [for (final c in cashiers) _versioned(c)],
         });
+        await holdCashiers?.future;
+        return list;
       case 'auth/pin-login':
         if (revoked) return problem(401, 'DEVICE_REVOKED');
         final body = jsonDecode(request.body) as Map;

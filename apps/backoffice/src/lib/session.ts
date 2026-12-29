@@ -156,10 +156,9 @@ export function createSession({ client, fetch, openChannel }: Options) {
 
     const problem = await response.json().catch(() => null);
     assertCurrent(epoch);
-    // Token yang sudah diganti tab lain bisa ditolak dengan kode apa pun, jadi dicoba lagi.
-    if (problem?.code === 'TOKEN_EXPIRED' || token !== used) {
+    if (problem?.code === 'TOKEN_EXPIRED') {
       // Permintaan lain mungkin sudah memperbarui token selagi yang ini berjalan.
-      if (!token || token === used) await refresh();
+      if (token === used) await refresh();
       assertCurrent(epoch);
       response = await send(request);
       assertCurrent(epoch);
@@ -220,13 +219,11 @@ export function createSession({ client, fetch, openChannel }: Options) {
     channel.onmessage = ({ data }) => {
       if (data.type === 'signed-out') {
         if (data.identity === identity) drop({ status: 'signed-out', endedBy: 'logout' });
-      } else if (data.identity !== identity) {
-        // Cookie sekarang milik akun yang baru login, jadi data akun lama harus hilang.
+      } else {
+        // Cookie sekarang milik sesi yang baru, jadi data dan permintaan sesi lama dibuang. Ini
+        // berlaku juga untuk akun yang sama, karena sesi lamanya mungkin sudah dicabut.
         drop({ status: 'restoring', endedBy: null });
         void restore();
-      } else {
-        // Akun yang sama login lagi, dan itu bisa mencabut sesi lama. Ambil token dari cookie baru.
-        token = null;
       }
     };
     void restore();

@@ -11,7 +11,9 @@ function isUnavailable(err: unknown) {
   if (!(err instanceof Error)) return false;
   const code = 'code' in err ? String(err.code) : '';
   return (
-    /^(ECONN\w+|EPIPE|ETIMEDOUT|EHOSTUNREACH|ENOTFOUND|08\w{3}|57P0[123]|53300)$/.test(code) ||
+    /^(ECONN\w+|EPIPE|ETIMEDOUT|EHOSTUNREACH|EHOSTDOWN|ENETUNREACH|ENETDOWN|ENOTFOUND|EAI_AGAIN|08\w{3}|57P0[123]|53300)$/.test(
+      code,
+    ) ||
     /^(Connection terminated|timeout exceeded when trying to connect|Client has encountered a connection error)/.test(
       err.message,
     )
@@ -37,6 +39,12 @@ export class Database implements OnModuleDestroy {
   async withTenant<T>(tenantId: string, work: (tx: pg.PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect().catch(translate);
     let broken = false;
+    // Pool hanya menangani error koneksi idle. Tanpa listener ini, koneksi yang putus di tengah
+    // transaksi mematikan seluruh proses. Query yang sedang berjalan tetap gagal seperti biasa.
+    const onError = () => {
+      broken = true;
+    };
+    client.on('error', onError);
     try {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
@@ -51,6 +59,7 @@ export class Database implements OnModuleDestroy {
     } finally {
       // Koneksi yang gagal ROLLBACK dibuang, agar tenant-nya tidak terbawa ke request lain.
       client.release(broken);
+      client.off('error', onError);
     }
   }
 

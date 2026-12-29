@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createTenant, resetPassword } from '../src/cli/tenant.js';
 import { AccessTokens } from '../src/common/crypto/access-token.js';
-import { Database } from '../src/common/database.js';
+import { Database, DatabaseUnavailableError } from '../src/common/database.js';
 import { apiEnvSchema, loadEnv } from '../src/common/env.js';
 import { RedisClient } from '../src/common/redis.js';
 import { SYSTEM_ROLES } from '../src/modules/auth/index.js';
@@ -308,4 +308,21 @@ it('menolak login dengan 503 saat Redis tidak bisa dihubungi', async () => {
   const res = await attempt(tenant.email, tenant.password);
   expect(res.status).toBe(503);
   await app.get(RedisClient).client.connect();
+});
+
+it('koneksi database yang putus di tengah transaksi tidak mematikan proses', async () => {
+  // Tanpa penanganan, error ini tidak tertangkap dan vitest menggagalkan seluruh proses uji.
+  const kill = 'SELECT pg_terminate_backend(pg_backend_pid())';
+  await expect(db.withTenant(tenant.tenantId, (tx) => tx.query(kill))).rejects.toThrow(
+    DatabaseUnavailableError,
+  );
+  await expect(
+    db.withTenant(tenant.tenantId, async (tx) => {
+      const { rows } = await tx.query('SELECT pg_backend_pid() AS pid');
+      await db.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+      await new Promise((resolve) => setTimeout(resolve, 200)); // putus saat transaksi diam
+      await tx.query('SELECT 1');
+    }),
+  ).rejects.toThrow(DatabaseUnavailableError);
+  expect((await login()).token).toBeTruthy();
 });
