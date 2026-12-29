@@ -1,3 +1,4 @@
+import { isIPv6 } from 'node:net';
 import { Inject, Injectable } from '@nestjs/common';
 import { sha256 } from '../../common/crypto/opaque-token.js';
 import { ProblemException } from '../../common/http/problem.js';
@@ -11,6 +12,24 @@ return { n, redis.call('TTL', KEYS[1]) }`;
 
 const REFUND = `
 if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('DECR', KEYS[1]) end`;
+
+/**
+ * Kunci batas per IP. Satu pelanggan IPv6 biasanya memegang seluruh blok /64, jadi alamat di
+ * dalamnya dihitung sebagai satu.
+ */
+export function ipSubject(ip: string) {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1];
+  if (mapped || !isIPv6(ip)) return mapped ?? ip;
+  const [head = '', tail] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const zeros = tail === undefined ? 0 : 8 - left.length - right.length;
+  const groups = [...left, ...Array<string>(Math.max(zeros, 0)).fill('0'), ...right];
+  return groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ''))
+    .join(':');
+}
 
 @Injectable()
 export class RateLimiter {

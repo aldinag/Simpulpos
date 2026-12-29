@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Schemas } from '@simpul/contracts';
 import type { Request, Response } from 'express';
+import { DatabaseUnavailableError } from '../database.js';
 
 type Problem = Schemas['Problem'];
 
@@ -41,6 +42,9 @@ function toProblem(error: unknown): ProblemException {
     const status = error.getStatus();
     const [code, title] = HTTP_PROBLEMS[status] ?? ['REQUEST_FAILED', 'Permintaan ditolak'];
     return new ProblemException(status, code, title);
+  }
+  if (error instanceof DatabaseUnavailableError) {
+    return new ProblemException(503, 'SERVICE_UNAVAILABLE', 'Layanan sedang tidak tersedia');
   }
   return new ProblemException(500, 'INTERNAL_ERROR', 'Terjadi kesalahan di server');
 }

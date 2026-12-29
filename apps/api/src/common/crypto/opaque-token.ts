@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const PATTERN = new RegExp(`^(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`);
@@ -13,6 +13,16 @@ export const sha256 = (value: string) => createHash('sha256').update(value).dige
 export function createOpaqueToken(tenantId: string, id: string) {
   const token = `${tenantId}.${id}.${randomBytes(32).toString('base64url')}`;
   return { token, hash: sha256(token) };
+}
+
+/**
+ * Pengganti `token` saat rotasi. Diturunkan dari token lamanya, bukan acak, supaya jawaban yang
+ * hilang di jaringan bisa dikirim ulang tanpa menyimpan token barunya.
+ */
+export function deriveNextToken(token: string, tenantId: string, id: string, key: string) {
+  const secret = createHmac('sha256', key).update(`refresh-next:${token}`).digest('base64url');
+  const next = `${tenantId}.${id}.${secret}`;
+  return { token: next, hash: sha256(next) };
 }
 
 export function parseOpaqueToken(token: string) {

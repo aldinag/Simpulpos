@@ -4,15 +4,25 @@ library;
 typedef Json = Map<String, dynamic>;
 
 class Cashier {
-  const Cashier({required this.id, required this.fullName});
+  const Cashier({
+    required this.id,
+    required this.fullName,
+    required this.pinVersion,
+  });
 
-  factory Cashier.fromJson(Json json) =>
-      Cashier(id: json['id'] as String, fullName: json['full_name'] as String);
+  factory Cashier.fromJson(Json json) => Cashier(
+    id: json['id'] as String,
+    fullName: json['full_name'] as String,
+    pinVersion: json['pin_version'] as String,
+  );
 
   final String id;
   final String fullName;
 
-  Json toJson() => {'id': id, 'full_name': fullName};
+  /// Berubah setiap PIN diatur ulang di server.
+  final String pinVersion;
+
+  Json toJson() => {'id': id, 'full_name': fullName, 'pin_version': pinVersion};
 }
 
 /// Identitas tablet ini. Nama bisnis hanya dikirim saat pairing.

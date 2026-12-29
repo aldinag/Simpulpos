@@ -8,7 +8,7 @@ import { Database } from '../../common/database.js';
 import { forbidden, notFound, ProblemException } from '../../common/http/problem.js';
 import { generatePairingCode, hashPairingCode, nextReceiptPrefix } from './pairing-code.js';
 import type { Principal } from './principal.js';
-import { RateLimiter } from './rate-limiter.js';
+import { ipSubject, RateLimiter } from './rate-limiter.js';
 import { SessionService } from './session.service.js';
 
 const MANAGE = 'device.manage';
@@ -94,7 +94,7 @@ export class DeviceService {
   }
 
   async register(input: Registration, ip: string): Promise<Schemas['RegisteredDevice']> {
-    await this.limiter.hit('pairing-ip', ip, REGISTER_LIMIT, REGISTER_WINDOW_SECONDS);
+    await this.limiter.hit('pairing-ip', ipSubject(ip), REGISTER_LIMIT, REGISTER_WINDOW_SECONDS);
     const registered = await this.redeem(input, ip);
     if (!registered) {
       throw new ProblemException(
@@ -104,7 +104,7 @@ export class DeviceService {
       );
     }
     // Kodenya sudah terpakai: Redis yang mati saat ini tidak boleh menghilangkan tokennya.
-    await this.limiter.refund('pairing-ip', ip).catch(() => undefined);
+    await this.limiter.refund('pairing-ip', ipSubject(ip)).catch(() => undefined);
     return registered;
   }
 
@@ -172,10 +172,11 @@ export class DeviceService {
         tenant: Schemas['RegisteredDevice']['tenant'];
       }>(
         `UPDATE device_pairing_codes c SET used_at = now()
-         FROM outlets o, tenants t
+         FROM outlets o, tenants t, users u
          WHERE c.code_hash = $1 AND c.used_at IS NULL AND c.expires_at > now()
            AND o.id = c.outlet_id AND o.archived_at IS NULL
            AND t.id = c.tenant_id AND t.status = 'active'
+           AND u.id = c.created_by AND u.status = 'active'
          RETURNING c.id, c.device_name, c.receipt_prefix,
                    json_build_object('id', o.id, 'code', o.code, 'name', o.name) AS outlet,
                    json_build_object('id', t.id, 'name', t.name) AS tenant`,

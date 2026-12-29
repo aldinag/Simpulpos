@@ -32,6 +32,8 @@ interface Tenant {
   outletB: string;
 }
 
+const version = expect.stringMatching(/^[0-9a-f]{32}$/);
+
 const randomIp = () => {
   const hex = randomUUID().replaceAll('-', '');
   // Tiap kelompok diawali `a`: PostgreSQL membuang nol di depan.
@@ -465,9 +467,9 @@ it('daftar kasir hanya berisi yang boleh berjualan di outlet ini, urut nama', as
     device: { id: device.id, name: 'Tablet', receipt_prefix: 'A' },
     outlet: { id: t.outletA, code: 'A', name: 'Outlet A' },
     cashiers: [
-      { id: eligibleOwner, full_name: 'Ani' },
-      { id: budi, full_name: 'Budi' },
-      { id: citra, full_name: 'citra' },
+      { id: eligibleOwner, full_name: 'Ani', pin_version: version },
+      { id: budi, full_name: 'Budi', pin_version: version },
+      { id: citra, full_name: 'citra', pin_version: version },
     ],
   });
 });
@@ -482,7 +484,7 @@ it('login PIN memberi sesi 12 jam yang terikat ke perangkat dan outletnya', asyn
   const session = await json<Schemas['CashierSession']>(res);
   expect(session).toMatchObject({
     expires_in: 43_200,
-    user: { id: cashier, full_name: 'Kasir' },
+    user: { id: cashier, full_name: 'Kasir', pin_version: version },
     permissions: ['pos.hold', 'pos.sell'],
   });
   const claims = decodeJwt(session.access_token);
@@ -819,4 +821,54 @@ it('login PIN dan pairing ditolak dengan 503 saat Redis tidak bisa dihubungi', a
   await expectProblem(await pinLogin(deviceToken, cashier), 503, 'SERVICE_UNAVAILABLE');
   await expectProblem(await register('AAAAAAAA'), 503, 'SERVICE_UNAVAILABLE');
   await client.connect();
+});
+
+it('versi PIN sama di daftar kasir dan sesi, lalu berubah setelah PIN diatur ulang', async () => {
+  const { device_token: deviceToken } = await pair();
+  const cashier = await addCashier();
+  const listed = async () => {
+    const res = await call('GET', '/devices/me/cashiers', deviceToken);
+    return ((await res.json()) as Schemas['DeviceCashiers']).cashiers[0]!.pin_version;
+  };
+  const before = await listed();
+  const session = (await (
+    await pinLogin(deviceToken, cashier)
+  ).json()) as Schemas['CashierSession'];
+  expect(session.user.pin_version).toBe(before);
+  // PIN yang sama pun mendapat salt baru, jadi versinya tetap berubah.
+  await sql('UPDATE users SET pin_hash = $2 WHERE id = $1', [cashier, await hashSecret(PIN)]);
+  expect(await listed()).not.toBe(before);
+});
+
+it('database yang mati dijawab 503, supaya tablet beralih ke login offline', async () => {
+  const { device_token: deviceToken } = await pair();
+  const dead = await createApp(
+    { ...env, DATABASE_URL: 'postgres://app_rw:x@127.0.0.1:1/simpul' },
+    { logger: false },
+  );
+  try {
+    await dead.listen(0, '127.0.0.1');
+    const { port } = dead.getHttpServer().address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/api/v1/auth/pin-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${deviceToken}` },
+      body: JSON.stringify({ user_id: randomUUID(), pin: PIN }),
+    });
+    await expectProblem(res, 503, 'SERVICE_UNAVAILABLE');
+  } finally {
+    await dead.close();
+  }
+});
+
+it('kode milik pembuat yang sudah dinonaktifkan ditolak', async () => {
+  const manager = await webToken(['device.manage'], t.outletA);
+  const code = await newCode(t.outletA, manager);
+  await sql("UPDATE users SET status = 'disabled' WHERE full_name = 'Staf'");
+  await expectProblem(await register(code), 400, 'PAIRING_CODE_INVALID');
+});
+
+it('alamat IPv6 dalam satu /64 berbagi batas percobaan', async () => {
+  const net = ip.slice(0, -1);
+  for (let i = 1; i <= 10; i++) await register('AAAAAAAA', net + i);
+  expect((await register('AAAAAAAA', `${net}11`)).status).toBe(429);
 });

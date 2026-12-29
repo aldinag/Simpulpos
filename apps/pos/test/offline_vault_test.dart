@@ -143,7 +143,7 @@ void main() {
 
   test('retain menghapus kasir yang tidak lagi terdaftar', () async {
     await vault.enroll(login(budi), '9999');
-    await vault.retain({'u-budi'});
+    await vault.retain({'u-budi': 'v1'});
     restart();
     expect(await check(), denied(OfflineDenial.notEnrolled));
     expect(await vault.available(), {'u-budi'});

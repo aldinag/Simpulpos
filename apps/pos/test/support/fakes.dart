@@ -10,8 +10,8 @@ import 'package:simpul_pos/src/offline/pin_hasher.dart';
 import 'package:simpul_pos/src/session/session_controller.dart';
 import 'package:simpul_pos/src/storage/secure_store.dart';
 
-const siti = {'id': 'u-siti', 'full_name': 'Siti Rahma'};
-const budi = {'id': 'u-budi', 'full_name': 'Budi Santoso'};
+const siti = {'id': 'u-siti', 'full_name': 'Siti Rahma', 'pin_version': 'v1'};
+const budi = {'id': 'u-budi', 'full_name': 'Budi Santoso', 'pin_version': 'v1'};
 const sitiPin = '4821';
 
 /// Isinya bertahan saat aplikasi "dibuka ulang" dengan objek lain.
@@ -19,6 +19,7 @@ class MemoryStore implements SecureStore {
   final values = <String, String>{};
   final writes = <String>[];
   bool failWrites = false;
+  bool failDeletes = false;
 
   @override
   Future<String?> read(String key) async => values[key];
@@ -31,7 +32,10 @@ class MemoryStore implements SecureStore {
   }
 
   @override
-  Future<void> deleteAll() async => values.clear();
+  Future<void> deleteAll() async {
+    if (failDeletes) throw StateError('rusak');
+    values.clear();
+  }
 }
 
 /// Cepat dan bisa ditahan, supaya urutan kejadian bisa diuji.
@@ -105,7 +109,7 @@ class FakeServer {
         return json(200, {
           'device': _device,
           'outlet': _outlet,
-          'cashiers': cashiers,
+          'cashiers': [for (final c in cashiers) _versioned(c)],
         });
       case 'auth/pin-login':
         if (revoked) return problem(401, 'DEVICE_REVOKED');
@@ -115,7 +119,9 @@ class FakeServer {
         return json(200, {
           'access_token': 'cashier-secret',
           'expires_in': 43200,
-          'user': cashiers.firstWhere((c) => c['id'] == body['user_id']),
+          'user': _versioned(
+            cashiers.firstWhere((c) => c['id'] == body['user_id']),
+          ),
           'permissions': ['order.create'],
         });
       case 'me':
@@ -125,6 +131,11 @@ class FakeServer {
     }
     return problem(404, 'NOT_FOUND');
   });
+
+  Map<String, String> _versioned(Map<String, String> cashier) => {
+    ...cashier,
+    'pin_version': pin == sitiPin ? 'v1' : 'v2',
+  };
 
   static const _device = {
     'id': 'd',

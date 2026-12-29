@@ -8,7 +8,7 @@ import { Database } from '../../common/database.js';
 import { ProblemException } from '../../common/http/problem.js';
 import { unauthenticated } from './auth.guard.js';
 import type { Principal } from './principal.js';
-import { RateLimiter } from './rate-limiter.js';
+import { ipSubject, RateLimiter } from './rate-limiter.js';
 import { SessionService } from './session.service.js';
 
 const ACCESS_TTL_SECONDS = 15 * 60;
@@ -33,7 +33,7 @@ export class AuthService {
 
   async login(email: string, password: string, ip: string): Promise<Issued> {
     const account = email.toLowerCase();
-    await this.limiter.hit('login-ip', ip, LOGIN_LIMIT, LOGIN_WINDOW_SECONDS);
+    await this.limiter.hit('login-ip', ipSubject(ip), LOGIN_LIMIT, LOGIN_WINDOW_SECONDS);
     await this.limiter.hit('login-email', account, LOGIN_LIMIT, LOGIN_WINDOW_SECONDS);
 
     const earliestFailure = sleep(FAILED_LOGIN_MS);
@@ -43,7 +43,7 @@ export class AuthService {
       throw new ProblemException(401, 'INVALID_CREDENTIALS', 'Email atau password salah');
     }
 
-    await this.limiter.refund('login-ip', ip);
+    await this.limiter.refund('login-ip', ipSubject(ip));
     await this.limiter.reset('login-email', account);
     return this.issue(session);
   }

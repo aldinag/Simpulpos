@@ -19,6 +19,12 @@ const ELIGIBLE = `u.status = 'active' AND u.pin_hash IS NOT NULL AND EXISTS (
   WHERE ur.user_id = u.id AND (ur.outlet_id IS NULL OR ur.outlet_id = $1)
     AND r.permissions && ARRAY['pos.sell', '*'])`;
 
+/**
+ * Berubah setiap kali PIN diatur ulang, supaya tablet membuang verifier offline yang lama. Hash
+ * dari hash Argon2id bersalt, jadi PIN tidak bisa ditebak darinya.
+ */
+const PIN_VERSION = `left(encode(sha256(convert_to(u.pin_hash, 'UTF8')), 'hex'), 32)`;
+
 @Injectable()
 export class PinService {
   constructor(
@@ -57,7 +63,7 @@ export class PinService {
   async cashiers(device: DeviceContext): Promise<Schemas['DeviceCashiers']> {
     const { rows } = await this.db.withTenant(device.tenantId, (tx) =>
       tx.query<Schemas['Cashier']>(
-        `SELECT u.id, u.full_name FROM users u WHERE ${ELIGIBLE}
+        `SELECT u.id, u.full_name, ${PIN_VERSION} AS pin_version FROM users u WHERE ${ELIGIBLE}
          ORDER BY lower(u.full_name), u.id`,
         [device.outlet.id],
       ),
@@ -97,7 +103,7 @@ export class PinService {
     return {
       access_token: accessToken,
       expires_in: CASHIER_TTL_SECONDS,
-      user: { id: userId, full_name: session.fullName },
+      user: { id: userId, full_name: session.fullName, pin_version: session.pinVersion },
       permissions: session.permissions,
     };
   }
@@ -125,10 +131,10 @@ export class PinService {
 
       // Memastikan kasir masih berhak dan PIN-nya belum diganti selama hash dihitung.
       const updated = valid
-        ? await tx.query<{ full_name: string; permissions: string[] }>(
+        ? await tx.query<{ full_name: string; pin_version: string; permissions: string[] }>(
             `UPDATE users u SET last_login_at = now()
              WHERE u.id = $2 AND u.pin_hash = $3 AND ${ELIGIBLE}
-             RETURNING u.full_name, ARRAY(
+             RETURNING u.full_name, ${PIN_VERSION} AS pin_version, ARRAY(
                SELECT DISTINCT p FROM user_roles ur JOIN roles r ON r.id = ur.role_id,
                  unnest(r.permissions) AS p
                WHERE ur.user_id = u.id AND (ur.outlet_id IS NULL OR ur.outlet_id = $1)
@@ -147,7 +153,12 @@ export class PinService {
       });
       if (!user) return null;
       const id = await this.sessions.createCashierSession(tx, device.id, userId);
-      return { id, fullName: user.full_name, permissions: user.permissions };
+      return {
+        id,
+        fullName: user.full_name,
+        pinVersion: user.pin_version,
+        permissions: user.permissions,
+      };
     });
   }
 }

@@ -110,6 +110,9 @@ class OfflineVault {
   final _revisions = <String, int>{};
   int _wipes = 0;
 
+  /// Versi PIN yang verifier-nya sedang dibuat.
+  final _enrolling = <String, String>{};
+
   /// Kasir yang masih bisa login tanpa internet sekarang.
   Future<Set<String>> available() => _locked(() async {
     final all = await _load();
@@ -127,8 +130,14 @@ class OfflineVault {
     final removed = remove(id);
     final revision = _revisions[id];
     final wipes = _wipes;
-    await removed;
-    final hash = await _hasher.create(pin);
+    _enrolling[id] = login.cashier.pinVersion;
+    final PinHash hash;
+    try {
+      await removed;
+      hash = await _hasher.create(pin);
+    } finally {
+      if (_revisions[id] == revision) _enrolling.remove(id);
+    }
     await _locked(() async {
       if (_revisions[id] != revision || _wipes != wipes) return;
       final all = await _load();
@@ -176,14 +185,21 @@ class OfflineVault {
     });
   }
 
-  /// Menghapus verifier kasir yang tidak lagi ada di daftar online.
-  Future<void> retain(Set<String> userIds) => _locked(() async {
-    final all = await _load();
-    final gone = all.keys.where((id) => !userIds.contains(id)).toList();
-    if (gone.isEmpty) return;
-    gone.forEach(all.remove);
-    await _save();
-  });
+  /// Menghapus verifier kasir yang tidak lagi ada di daftar online atau yang
+  /// PIN-nya sudah diganti. `pinVersions` berisi versi PIN per ID kasir.
+  Future<void> retain(Map<String, String> pinVersions) {
+    _enrolling.removeWhere((id, version) {
+      if (pinVersions[id] == version) return false;
+      _revisions[id] = _revisions[id]! + 1;
+      return true;
+    });
+    return _locked(() async {
+      final all = await _load();
+      final before = all.length;
+      all.removeWhere((id, v) => pinVersions[id] != v.cashier.pinVersion);
+      if (all.length != before) await _save();
+    });
+  }
 
   /// Mencatat waktu sekarang, supaya jam yang dimundurkan nanti ketahuan.
   Future<void> observeClock() => _locked(() async {

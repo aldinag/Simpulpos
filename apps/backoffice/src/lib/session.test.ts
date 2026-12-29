@@ -256,3 +256,17 @@ it.each<[string, Handler, unknown]>([
   routes['/auth/login'] = handler;
   expect(await openTab().login('a@toko.id', 'x')).toEqual(expected);
 });
+
+it('login ulang akun yang sama di satu tab memperbarui token tab lain', async () => {
+  const first = await signedInTab();
+  const second = await signedInTab();
+  const isNew = (r: Request) => r.headers.get('authorization') === `Bearer ${jwt('u1', 50)}`;
+  routes['/devices'] = (r) =>
+    isNew(r) ? json(200, { data: [] }) : problem(401, 'UNAUTHENTICATED');
+  routes['/auth/login'] = routes['/auth/refresh'] = () => issued(jwt('u1', 50));
+
+  await expect(first.fetch(get('/devices'))).rejects.toThrow(SessionGoneError);
+  expect(await first.login('a@toko.id', 'x')).toEqual({ kind: 'ok' });
+  expect((await second.fetch(get('/devices'))).status).toBe(200);
+  expect(second.getState().status).toBe('signed-in');
+});

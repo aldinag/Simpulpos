@@ -104,7 +104,8 @@ class SessionController extends Notifier<SessionState> {
       debugPrint('Penyimpanan aman gagal dibaca: ${error.runtimeType}');
     }
     if (!ref.mounted) return;
-    if (token == null || device == null) {
+    // Kosong berarti perangkat dicabut tetapi penyimpanannya gagal dihapus.
+    if (token == null || token.isEmpty || device == null) {
       state = const SessionState(restoring: false);
       return;
     }
@@ -215,7 +216,9 @@ class SessionController extends Notifier<SessionState> {
       outletName: result.outletName,
       businessName: state.device!.businessName,
     );
-    final ids = {for (final cashier in result.cashiers) cashier.id};
+    final pinVersions = {
+      for (final cashier in result.cashiers) cashier.id: cashier.pinVersion,
+    };
     state = state.copyWith(
       device: device,
       cashiers: result.cashiers,
@@ -223,11 +226,16 @@ class SessionController extends Notifier<SessionState> {
       listError: () => null,
     );
     final active = state.session?.cashier ?? state.selected;
-    if (active != null && !ids.contains(active.id)) {
+    if (active != null && !pinVersions.containsKey(active.id)) {
       _leaveCashier(SessionNotice.cashierRemoved);
+    } else if (state.session
+        case CashierSession(isOffline: true, :final cashier)
+        when cashier.pinVersion != pinVersions[cashier.id]) {
+      // Sesi offline tidak dikenal server, jadi PIN yang diganti diperiksa di sini.
+      _leaveCashier(SessionNotice.sessionEnded);
     }
     await _guardStorage(() async {
-      await _vault.retain(ids);
+      await _vault.retain(pinVersions);
       if (_token != token) return;
       await _store.write(_deviceKey, jsonEncode(device.toJson()));
       if (_token != token) return;
@@ -429,7 +437,14 @@ class SessionController extends Notifier<SessionState> {
       restoring: false,
       notice: SessionNotice.deviceRevoked,
     );
-    await _guardStorage(_vault.wipeStore);
+    await _guardStorage(() async {
+      try {
+        await _vault.wipeStore();
+      } catch (_) {
+        await _store.write(_tokenKey, '');
+        rethrow;
+      }
+    });
   }
 
   Future<void> _updateOfflineReady() => _guardStorage(() async {

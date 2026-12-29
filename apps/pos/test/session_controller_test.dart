@@ -284,4 +284,54 @@ void main() {
     expect(await controller().pair('ABCD2345'), isA<PairNotSaved>());
     expect(state().device, isNull);
   });
+
+  test('PIN lama ditolak offline setelah tablet tahu PIN diganti', () async {
+    // Tidak sedang login saat PIN diganti.
+    await enter(sitiPin);
+    controller().switchCashier();
+    h.server.pin = '9999';
+    await controller().refresh();
+    h.server.down = true;
+    expect(await enter(sitiPin), isA<PinOfflineDenied>());
+  });
+
+  test('sesi offline berakhir jika PIN-nya sudah diganti di server', () async {
+    await enter(sitiPin);
+    controller().switchCashier();
+    h.server.down = true;
+    expect(await enter(sitiPin), isA<PinAccepted>());
+    h.server.down = false;
+    await controller().refresh();
+    expect(state().session, isNotNull);
+    h.server.pin = '9999';
+    await controller().refresh();
+    expect(state().session, isNull);
+    expect(state().notice, SessionNotice.sessionEnded);
+  });
+
+  test('kasir yang dihapus selama verifier dibuat tidak mendapatnya', () async {
+    h.hasher.gate = Completer();
+    controller().selectCashier(Cashier.fromJson(siti));
+    await controller().submitPin(sitiPin);
+    h.server.cashiers = [budi];
+    await controller().refresh();
+    expect(state().notice, SessionNotice.cashierRemoved);
+    h.hasher.gate!.complete();
+    await controller().enrollment;
+    h.server.down = true;
+    expect(await enter(sitiPin), isA<PinOfflineDenied>());
+  });
+
+  test(
+    'penghapusan yang gagal tidak menghidupkan tablet yang dicabut',
+    () async {
+      await enter(sitiPin);
+      h.store.failDeletes = true;
+      h.server.revoked = true;
+      await controller().refresh();
+      h.server.down = true;
+      await launch();
+      expect(state().device, isNull);
+    },
+  );
 }

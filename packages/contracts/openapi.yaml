@@ -48,6 +48,7 @@ paths:
                 password: { type: string }
       responses:
         '200': { $ref: '#/components/responses/AccessToken' }
+        '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
@@ -381,10 +382,13 @@ components:
             name: { type: string }
     Cashier:
       type: object
-      required: [id, full_name]
+      required: [id, full_name, pin_version]
       properties:
         id: { type: string }
         full_name: { type: string }
+        pin_version:
+          description: Berubah setiap PIN diatur ulang. Tablet membuang verifier offline yang versinya berbeda.
+          type: string
     DeviceCashiers:
       type: object
       required: [device, outlet, cashiers]

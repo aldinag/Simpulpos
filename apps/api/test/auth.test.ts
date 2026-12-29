@@ -31,10 +31,14 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-beforeEach(async () => {
+/** /64 yang berbeda setiap kali. Diawali `a` karena PostgreSQL membuang nol di depan. */
+const randomIp = () => {
   const bytes = randomUUID().replaceAll('-', '');
-  // Tiap kelompok diawali `a`: PostgreSQL membuang nol di depan.
-  ip = `2001:db8:a${bytes.slice(0, 3)}:a${bytes.slice(3, 6)}::1`;
+  return `2001:db8:a${bytes.slice(0, 3)}:a${bytes.slice(3, 6)}::1`;
+};
+
+beforeEach(async () => {
+  ip = randomIp();
   // Bisnis baru per uji: tidak bergantung urutan dan sekaligus menguji CLI-nya.
   const email = `owner-${randomUUID()}@uji.test`;
   const created = await createTenant(db, {
@@ -134,9 +138,8 @@ it('user nonaktif dan bisnis yang ditangguhkan tidak bisa login atau memakai tok
 });
 
 it('mengunci email setelah 10 kali gagal, dari IP mana pun, termasuk percobaan paralel', async () => {
-  // Alamat unik per putaran: batas per IP bertahan 15 menit di Redis.
   const tries = await Promise.all(
-    Array.from({ length: 12 }, (_, i) => attempt(tenant.email, 'salah', `${ip}${i}`)),
+    Array.from({ length: 12 }, () => attempt(tenant.email, 'salah', randomIp())),
   );
   const statuses = tries.map((r) => r.status);
   expect(statuses.filter((s) => s === 401)).toHaveLength(10);
@@ -151,7 +154,7 @@ it('membatasi per IP hanya untuk login yang gagal', async () => {
   for (let i = 0; i < 12; i++) await login();
   await Promise.all(Array.from({ length: 10 }, () => attempt(`${randomUUID()}@uji.test`, 'salah')));
   expect((await attempt(tenant.email, tenant.password)).status).toBe(429);
-  expect((await attempt(tenant.email, tenant.password, `${ip}a`)).status).toBe(200);
+  expect((await attempt(tenant.email, tenant.password, randomIp())).status).toBe(200);
 });
 
 it('refresh memutar token, dan token lama yang dipakai ulang mencabut sesi', async () => {
@@ -181,9 +184,22 @@ it('dua tab yang me-refresh bersamaan sama-sama berhasil', async () => {
   const { cookie } = await login();
   const results = await Promise.all([refresh(cookie), refresh(cookie)]);
   expect(results.map((r) => r.status)).toEqual([200, 200]);
-  const cookies = results.map(cookieOf).filter(Boolean);
-  expect(cookies).toHaveLength(1);
-  expect((await refresh(cookies[0]!)).status).toBe(200);
+  const [first, second] = results.map(cookieOf);
+  expect(first).toBeTruthy();
+  expect(second).toBe(first);
+  expect((await refresh(first!)).status).toBe(200);
+});
+
+it('jawaban refresh yang hilang bisa diulang dan tetap berlaku setelah masa jeda', async () => {
+  const { cookie } = await login();
+  await refresh(cookie); // jawabannya tidak sampai: browser tetap memegang cookie lama
+  const retried = cookieOf(await refresh(cookie))!;
+  await sql("UPDATE auth_sessions SET rotated_at = rotated_at - interval '11 seconds'");
+  expect((await refresh(retried)).status).toBe(200);
+});
+
+it('email berisi karakter kontrol ditolak sebagai data tidak valid', async () => {
+  expect((await attempt('a\u0000b@uji.test', 'x')).status).toBe(400);
 });
 
 it('refresh menolak origin lain, tanpa origin, tanpa cookie, dan sesi kedaluwarsa', async () => {

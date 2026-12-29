@@ -3,8 +3,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { writeAudit } from '../../common/audit.js';
 import type { AccessClaims } from '../../common/crypto/access-token.js';
-import { createOpaqueToken, parseOpaqueToken } from '../../common/crypto/opaque-token.js';
+import {
+  createOpaqueToken,
+  deriveNextToken,
+  parseOpaqueToken,
+} from '../../common/crypto/opaque-token.js';
 import { Database } from '../../common/database.js';
+import { AUTH_OPTIONS, type AuthOptions } from './auth.options.js';
 import { type DeviceContext, type Grant, Principal } from './principal.js';
 
 export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -16,13 +21,15 @@ interface Refreshed {
   userId: string;
   tenantId: string;
   sessionId: string;
-  /** Kosong bila permintaan lain baru saja memutar token; cookie barunya sudah ada di browser. */
-  refreshToken?: string;
+  refreshToken: string;
 }
 
 @Injectable()
 export class SessionService {
-  constructor(@Inject(Database) private readonly db: Database) {}
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(AUTH_OPTIONS) private readonly options: AuthOptions,
+  ) {}
 
   async createWebSession(tx: PoolClient, tenantId: string, userId: string) {
     const sessionId = randomUUID();
@@ -126,6 +133,7 @@ export class SessionService {
     const parsed = parseOpaqueToken(token);
     if (!parsed) return null;
     const { tenantId, id: sessionId, hash } = parsed;
+    const next = deriveNextToken(token, tenantId, sessionId, this.options.jwtSecret);
 
     // Hasil dikembalikan, bukan dilempar, supaya pencabutan di bawah tetap ter-commit.
     return this.db.withTenant(tenantId, async (tx) => {
@@ -135,7 +143,7 @@ export class SessionService {
         in_grace: boolean;
       }>(
         `SELECT s.user_id, s.refresh_hash = $2 AS is_current,
-                coalesce(s.previous_refresh_hash = $2
+                coalesce(s.previous_refresh_hash = $2 AND s.refresh_hash = $4
                   AND s.rotated_at > now() - make_interval(secs => $3), false) AS in_grace
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id AND u.status = 'active'
@@ -143,14 +151,18 @@ export class SessionService {
          WHERE s.id = $1 AND s.device_id IS NULL
            AND s.revoked_at IS NULL AND s.expires_at > now()
          FOR UPDATE OF s`,
-        [sessionId, hash, REUSE_GRACE_SECONDS],
+        [sessionId, hash, REUSE_GRACE_SECONDS, next.hash],
       );
       const session = rows[0];
       if (!session) return null;
-      const result = { userId: session.user_id, tenantId, sessionId };
+      const result = {
+        userId: session.user_id,
+        tenantId,
+        sessionId,
+        refreshToken: next.token,
+      };
 
       if (session.is_current) {
-        const next = createOpaqueToken(tenantId, sessionId);
         await tx.query(
           `UPDATE auth_sessions
            SET refresh_hash = $2, previous_refresh_hash = refresh_hash, rotated_at = now(),
@@ -158,8 +170,9 @@ export class SessionService {
            WHERE id = $1`,
           [sessionId, next.hash, REFRESH_TTL_SECONDS],
         );
-        return { ...result, refreshToken: next.token };
+        return result;
       }
+      // Tab lain, atau jawaban pertama tidak sampai: keduanya mendapat token pengganti yang sama.
       if (session.in_grace) return result;
 
       // Token yang sudah diganti dipakai lagi: kemungkinan salinannya dicuri.
